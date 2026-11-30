@@ -1,0 +1,16 @@
+{
+  "name": "Plaza Mayor Estudio - fotos de tus monedas",
+  "short_name": "Estudio",
+  "description": "Fotografía tus monedas rápido: recorte automático, anverso y reverso, enlazado con Plaza Mayor",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#2A0F42",
+  "theme_color": "#2A0F42",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

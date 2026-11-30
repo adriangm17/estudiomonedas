@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2A0F42">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Plaza Mayor · Estudio</title>
+<link rel="stylesheet" href="css/estudio.css">
+</head>
+<body>
+
+<!-- ===== INICIO ===== -->
+<main id="home" class="view">
+  <header class="top">
+    <div><div class="brand">Estudio</div><div class="sub">Plaza Mayor · fotos de tus monedas</div></div>
+    <button class="icon-btn" id="btn-settings" aria-label="Ajustes">⚙</button>
+  </header>
+
+  <section class="card" id="card-load">
+    <div class="row">
+      <div>
+        <div class="card-t">Tu colección</div>
+        <div class="muted" id="load-info">Aún no has cargado nada.</div>
+      </div>
+      <button class="btn ghost" id="btn-load">Cargar copia…</button>
+    </div>
+    <div class="muted small" style="margin-top:8px">En Plaza Mayor: Ajustes → Exportar. Aquí eliges ese archivo .json. Solo se leen tus ejemplares; las fotos del catálogo se ignoran.</div>
+  </section>
+
+  <section class="card hidden" id="card-progress">
+    <div class="row">
+      <div class="big"><span id="p-done">0</span><span class="of"> / <span id="p-total">0</span></span></div>
+      <div class="muted">ejemplares con anverso y reverso</div>
+    </div>
+    <div class="bar"><i id="p-bar"></i></div>
+    <div class="row filters">
+      <select id="f-country" aria-label="País"></select>
+      <label class="chk"><input type="checkbox" id="f-pending" checked> Solo pendientes</label>
+    </div>
+    <button class="btn primary big-btn" id="btn-start">Empezar a fotografiar</button>
+  </section>
+
+  <section id="list"></section>
+
+  <section class="card hidden" id="card-export">
+    <div class="row">
+      <div><div class="card-t">Llevar las fotos a Plaza Mayor</div><div class="muted small" id="export-info"></div></div>
+      <button class="btn ghost" id="btn-export">Exportar ZIP</button>
+    </div>
+  </section>
+  <div class="foot">Estudio 0.1 · todo se guarda solo en este dispositivo</div>
+</main>
+
+<!-- ===== CÁMARA ===== -->
+<div id="cam" class="view hidden">
+  <div class="cam-top">
+    <button class="icon-btn" id="cam-exit" aria-label="Salir">✕</button>
+    <div class="cam-title">
+      <div id="cam-name">—</div>
+      <div id="cam-sub" class="small">—</div>
+    </div>
+    <div class="cam-count" id="cam-count">0/0</div>
+  </div>
+  <div class="stage-wrap">
+    <div id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <div id="ring" class="ring"></div>
+      <div id="flash"></div>
+    </div>
+  </div>
+  <div id="review" class="hidden">
+        <div class="rv-title">Guardada ✓</div>
+        <div class="rv-pair">
+          <div class="rv-side"><div class="chk-bg"><img id="rv-front" alt="Anverso"></div>
+            <div class="rv-btns"><button data-rot="front:-90">↺</button><button data-rot="front:90">↻</button><button data-redo="front">Repetir</button></div></div>
+          <div class="rv-side"><div class="chk-bg"><img id="rv-back" alt="Reverso"></div>
+            <div class="rv-btns"><button data-rot="back:-90">↺</button><button data-rot="back:90">↻</button><button data-redo="back">Repetir</button></div></div>
+        </div>
+        <button class="btn primary" id="rv-next">Siguiente</button>
+        <div class="rv-timer"><i id="rv-bar"></i></div>
+      </div>
+  <div class="cam-bottom">
+    <div class="step" id="cam-step">ANVERSO</div>
+    <div class="msg" id="cam-msg">Preparando cámara…</div>
+    <div class="cam-btns">
+      <button class="btn ghost" id="cam-skip">Saltar</button>
+      <button class="shutter" id="cam-shot" aria-label="Disparar"></button>
+      <button class="btn ghost" id="cam-auto">Auto</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== AJUSTES ===== -->
+<div id="sheet" class="hidden">
+  <div class="sheet-box">
+    <div class="row"><div class="card-t">Ajustes</div><button class="icon-btn" id="sheet-close">✕</button></div>
+    <label class="set"><span>Disparo automático<small>Foto sola cuando la moneda está quieta</small></span><input type="checkbox" id="s-auto"></label>
+    <label class="set"><span>Tiempo quieta<small id="s-still-v"></small></span><input type="range" id="s-still" min="500" max="1800" step="100"></label>
+    <label class="set"><span>Sensibilidad al fondo<small>Súbela si el fondo tiene ruido o sombras; bájala si la moneda es poco contrastada</small></span><input type="range" id="s-minT" min="12" max="45" step="1"></label>
+    <label class="set"><span>Tamaño de la foto<small>Lado en píxeles (cuadrada)</small></span>
+      <select id="s-out"><option>600</option><option>900</option><option>1200</option></select></label>
+    <label class="set"><span>Sonido al disparar</span><input type="checkbox" id="s-sound"></label>
+    <label class="set"><span>Cámara</span><select id="s-device"><option value="">Trasera (por defecto)</option></select></label>
+  </div>
+</div>
+
+<div id="toast"></div>
+<input type="file" id="file-json" accept=".json,application/json" hidden>
+
+<script src="js/segment.js"></script>
+<script src="js/store.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/process.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

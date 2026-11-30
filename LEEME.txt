@@ -1,0 +1,32 @@
+PLAZA MAYOR · ESTUDIO 0.1  (app para fotografiar tus monedas rápido)
+
+QUÉ HACE
+- Lee tu colección de Plaza Mayor (copia .json) y te muestra una cola con los ejemplares que aún no tienen foto.
+- Cámara con detección automática: colocas la moneda sobre un fondo liso y, cuando se queda quieta, hace la foto sola.
+- Anverso -> reverso -> revisión de 2,6 s -> siguiente moneda de la cola. Sin escribir nada.
+- Cada foto: recorte centrado, fondo transparente, luz/color igualados con el fondo, mismo tamaño (cuadrada).
+- Todo queda guardado SOLO en este dispositivo. Nada se sube a ninguna nube.
+- Exporta un ZIP con las fotos (carpetas País/Período) y un estudio_fotos.json que las enlaza con cada ejemplar.
+
+CÓMO SE USA
+1) Súbela a internet (necesita https para usar la cámara): copia esta carpeta "estudio" dentro del mismo repositorio de GitHub
+   donde tienes Plaza Mayor (o a uno nuevo con GitHub Pages). Se abrirá en  .../estudio/
+2) Ábrela en el móvil e instálala ("Añadir a pantalla de inicio").
+3) En Plaza Mayor: Ajustes -> Exportar. En Estudio: "Cargar copia…" y eliges ese archivo. Solo cuentan los ejemplares con estado.
+4) "Empezar a fotografiar". Coloca la moneda, déjala quieta, escucha el pitido; gírala; pitido; listo.
+   - Toca la pantalla, el botón naranja o pulsa Espacio/Intro para disparar a mano.
+   - En la revisión puedes girar cada foto (↺ ↻) o repetirla. Si no tocas nada, pasa sola a la siguiente.
+   - "Saltar" deja el ejemplar para otro día.
+5) Ajustes (⚙): disparo automático, tiempo quieta, sensibilidad al fondo, tamaño, sonido y cámara.
+
+MONTAJE RECOMENDADO
+- Móvil fijo en un soporte, mirando hacia abajo (20-25 cm). Fondo liso y mate de un color que no se parezca a la moneda
+  (gris o cartulina). Luz suave y difusa, sin reflejos. La luz fija es lo que hace las fotos homogéneas.
+- Si el recorte falla con monedas de poco contraste (plata sobre fondo claro): oscurece el fondo o baja la sensibilidad.
+
+PENDIENTE (siguientes fases)
+- Que Plaza Mayor importe el ZIP/estudio_fotos.json y muestre estas fotos en cada ejemplar (en local, sin sincronizar con la nube).
+- Los ejemplares se identifican por moneda + número de orden dentro de la ficha. Si en Plaza Mayor borras o reordenas ejemplares
+  de una ficha, la foto podría quedar en otro. La solución es darle un identificador propio a cada ejemplar en Plaza Mayor.
+- Monedas con agujero: el centro se rellena con el color de fondo (el hueco no queda transparente).
+- Probado con cámara simulada en Chrome; falta la prueba con una cámara y monedas reales.
