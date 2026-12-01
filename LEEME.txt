@@ -30,3 +30,10 @@ PENDIENTE (siguientes fases)
   de una ficha, la foto podría quedar en otro. La solución es darle un identificador propio a cada ejemplar en Plaza Mayor.
 - Monedas con agujero: el centro se rellena con el color de fondo (el hueco no queda transparente).
 - Probado con cámara simulada en Chrome; falta la prueba con una cámara y monedas reales.
+
+NOVEDADES (0.1b)
+- Revisión: toca una foto para verla grande (toca otra vez para ampliar). Botón «Recorte ◯/▢» para cambiar entre recortar solo la moneda y la foto entera.
+- Lista: toca un ejemplar que ya tiene fotos para verlas, repetirlas o borrarlas.
+- Encartonadas y coincards: por defecto se detecta la ventana circular y se recorta solo la moneda (Ajustes -> Encartonadas).
+- Ajustes: «Revisión tras guardar» (manual, 3, 5 u 8 s).
+- Inicio: «¿Falta alguna moneda? Revisar una ficha». Escribe p. ej. «georgia km79» y dice si entra en la cola y por qué (muestra lo que trae la copia).

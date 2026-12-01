@@ -5,13 +5,14 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const TICK = 200;                       // cada cuánto se mira la imagen en vivo (ms)
-  const DEF = { auto: true, still: 900, minT: 20, out: 900, quality: 0.92, sound: true, deviceId: '' };
+  const DEF = { auto: true, still: 900, minT: 20, out: 900, quality: 0.92, sound: true, deviceId: '', cartonMode: 'circle', review: 4 };
   const cfg = Object.assign({}, DEF, (() => { try { return JSON.parse(localStorage.getItem('estudio_cfg') || '{}'); } catch (e) { return {}; } })());
   const saveCfg = () => { try { localStorage.setItem('estudio_cfg', JSON.stringify(cfg)); } catch (e) {} };
 
   const S = { ej: [], flags: new Map(), urls: new Map(), country: '', pending: true, queue: [], qi: 0 };
   const C = { stream: null, timer: null, live: false, busy: false, armed: true, hist: [], empty: 0, step: 'front', redo: null, shots: {}, cur: null, wake: null, reviewT: null, audio: null };
 
+  const normQ = t => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[#.]/g, '');
   const hasBoth = k => { const f = S.flags.get(k); return !!(f && f.front && f.back); };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let toastT = null;
@@ -23,28 +24,54 @@
     try { b = JSON.parse(await file.text()); } catch (e) { return toast('No se pudo leer el archivo.'); }
     if (!b || !Array.isArray(b.coins)) return toast('Ese archivo no parece una copia de Plaza Mayor.');
     const cMap = new Map((b.countries || []).map(c => [c.id, c])), pMap = new Map((b.periods || []).map(p => [p.id, p]));
-    const list = [];
+    const list = [], lite = [];
+    b.coins.forEach((c, ci) => {   // copia ligera (sin fotos) de TODAS las fichas, para poder revisar por qué una no entra
+      if (!c || typeof c !== 'object') return;
+      const co = cMap.get(c.countryId), pe = pMap.get(c.periodId), copy = Object.assign({}, c); delete copy.imgFront; delete copy.imgBack;
+      const country = (co && co.name) || c.country || '', period = (pe && pe.name) || c.period || '';
+      lite.push({ id: c.id || ('n' + ci), hay: normQ(country) + ' ' + normQ(period) + ' ' + normQ(c.denom) + ' ' + normQ(c.km).replace(/\s+/g, '') + ' ' + normQ(c.km), country, period, raw: JSON.stringify(copy) });
+    });
     b.coins.forEach((c, ci) => {
       if (!c || !c.denom) return;
       // monedas conseguidas de copias antiguas (sin lista de ejemplares): se crea uno con su año y estado
-      const items = Array.isArray(c.items) ? c.items : (String(c.grade || '').trim() ? [{ year: c.year, grade: c.grade, format: '' }] : []);
+      const items = Array.isArray(c.items) ? c.items : ((String(c.grade || '').trim() || c.acquired === true) ? [{ year: c.year, grade: c.grade || 'TBD', format: '' }] : []);
       const country = cMap.get(c.countryId), period = pMap.get(c.periodId);
       items.forEach((it, idx) => {
         if (!it || !String(it.grade || '').trim()) return;          // solo los conseguidos (con estado de conservación)
         list.push({
           key: c.id + '|' + idx, coinId: c.id, idx,
           country: (country && country.name) || c.country || 'Sin país', period: (period && period.name) || c.period || 'General',
-          denom: c.denom, km: c.km || '', year: String(it.year || ''), grade: it.grade, format: it.format || '', range: c.range || '',
+          denom: c.denom, km: c.km || '', year: String(it.year || ''), grade: it.grade, format: it.format || 'carton', range: c.range || '',
           sort: ((country && country.order) ?? 9999) * 1e8 + ((period && period.order) ?? 9999) * 1e5 + (c.order ?? ci) * 10 + idx
         });
       });
     });
-    if (!list.length) return toast('No hay ejemplares con estado en esa copia.');
+    // resumen: qué países hay en la copia y cuáles se quedan fuera por no tener ninguna moneda conseguida
+    const allC = new Set((b.countries || []).map(c => c.name)); b.coins.forEach(c => { if (c && !c.countryId && c.country) allC.add(c.country); });
+    const withC = new Set(list.map(e => e.country));
+    const noGrade = b.coins.filter(c => c && c.denom && Array.isArray(c.items) && c.items.length && !c.items.some(i => i && String(i.grade || '').trim())).length;
+    try { localStorage.setItem('estudio_meta', JSON.stringify({ fichas: b.coins.length, paises: allC.size, ejemplares: list.length, conPaises: withC.size, sin: [...allC].filter(n => !withC.has(n)).sort((x, y) => x.localeCompare(y, 'es')), noGrade })); } catch (e) {}
+    if (!list.length) { renderHome(); return toast('No hay ejemplares con estado en esa copia.'); }
     list.sort((a, b2) => a.sort - b2.sort);
     const before = new Set(S.ej.map(e => e.key)), fresh = list.filter(e => !before.has(e.key)).length;
-    await Store.replaceEj(list);
+    await Store.replaceEj(list); await Store.replaceLite(lite);
     toast(`${list.length} ejemplares cargados` + (before.size ? ` (${fresh} nuevos)` : ''), 3500);
     await refresh();
+  }
+
+  /* ---------- REVISAR UNA FICHA ---------- */
+  async function checkCoin() {
+    const q = normQ($('chk-q').value).split(/\s+/).filter(Boolean), out = $('chk-out');
+    if (!q.length) { out.textContent = ''; return; }
+    const lite = await Store.allLite(); if (!lite.length) { out.textContent = 'Primero carga una copia.'; return; }
+    const hits = lite.filter(l => q.every(t => l.hay.includes(t))).slice(0, 6);
+    if (!hits.length) { out.textContent = 'Ninguna ficha de la copia coincide con eso (' + lite.length + ' fichas en total). Si debería estar, la copia está desactualizada.'; return; }
+    out.innerHTML = hits.map(h => {
+      const c = JSON.parse(h.raw), items = Array.isArray(c.items) ? c.items : null;
+      const graded = items ? items.filter(i => i && String(i.grade || '').trim()).length : 0;
+      const verdict = graded ? `✔ entra (${graded} ejemplar${graded > 1 ? 'es' : ''} con estado)` : (items ? '✘ NO entra: hay ' + items.length + ' ejemplares pero ninguno con estado' : (String(c.grade || '').trim() || c.acquired === true ? '✔ entra (copia antigua: conseguida sin lista de ejemplares)' : '✘ NO entra: no está marcada como conseguida'));
+      return `<div class="chk-hit"><b>${esc(h.country)} · ${esc(h.period)}</b><br>${esc(c.denom)} ${esc(c.km || '')}<br><b>${verdict}</b><pre>${esc(JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => /^(id|countryId|periodId|denom|km|range|acquired|year|grade|items|order|type)$/.test(k)))))}</pre></div>`;
+    }).join('') + (hits.length === 6 ? '<div class="muted small">Hay más coincidencias; afina la búsqueda.</div>' : '');
   }
 
   /* ---------- INICIO ---------- */
@@ -56,7 +83,11 @@
   function renderHome() {
     const has = S.ej.length > 0;
     $('card-progress').classList.toggle('hidden', !has); $('card-export').classList.toggle('hidden', !has);
-    $('load-info').textContent = has ? `${S.ej.length} ejemplares cargados.` : 'Aún no has cargado nada.';
+    let meta = null; try { meta = JSON.parse(localStorage.getItem('estudio_meta') || 'null'); } catch (e) {}
+    let info = has ? `${S.ej.length} ejemplares cargados` + (meta ? ` en ${meta.conPaises} de ${meta.paises} países de la copia (${meta.fichas} fichas).` : '.') : 'Aún no has cargado nada.';
+    if (meta && meta.sin.length) info += `<br><small>Sin ninguna moneda conseguida (no aparecen): ${meta.sin.map(esc).join(', ')}.</small>`;
+    if (meta && meta.noGrade) info += `<br><small>${meta.noGrade} fichas tienen ejemplar pero sin estado de conservación (tampoco entran).</small>`;
+    $('load-info').innerHTML = info;
     if (!has) { $('list').innerHTML = ''; return; }
     const done = S.ej.filter(e => hasBoth(e.key)).length;
     $('p-done').textContent = done; $('p-total').textContent = S.ej.length; $('p-bar').style.width = (100 * done / S.ej.length) + '%';
@@ -116,6 +147,7 @@
     if (!cfg.sound) return;
     try { if (navigator.vibrate) navigator.vibrate(25); C.audio = C.audio || new (window.AudioContext || window.webkitAudioContext)(); const a = C.audio, o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .07); } catch (e) {}
   }
+  const modeFor = e => ((e.format === 'carton' || e.format === 'coincard') && cfg.cartonMode === 'circle') ? 'circle' : 'loose';
   const setMsg = t => { $('cam-msg').textContent = t; };
 
   async function startStream() {
@@ -153,7 +185,7 @@
   function closeSession(fromPop) {
     stopStream(); clearTimeout(C.reviewT); $('review').classList.add('hidden');
     $('cam').classList.add('hidden'); $('home').classList.remove('hidden');
-    if (!fromPop && history.state && history.state.cam) history.back();
+    if (!fromPop && history.state && history.state.cam) { ignorePop++; history.back(); }
     refresh();
   }
 
@@ -201,10 +233,12 @@
     const v = $('video'), f = document.createElement('canvas'); f.width = v.videoWidth; f.height = v.videoHeight; f.getContext('2d').drawImage(v, 0, 0);
     const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); beep();
     await new Promise(r => setTimeout(r, 30));
-    let r = null; try { r = Proc.make(f, { out: cfg.out, minT: cfg.minT }); } catch (e) { console.error(e); }
+    const want = modeFor(C.cur);
+    let r = null; try { r = Proc.make(f, { out: cfg.out, minT: cfg.minT, mode: want }); } catch (e) { console.error(e); }
     if (!r) { C.busy = false; return toast('No veo la moneda: fondo liso y moneda entera en cuadro.'); }
     const side = C.redo || C.step;
-    C.shots[side] = { canvas: r.canvas, rot: 0 };
+    C.shots[side] = { canvas: r.canvas, frame: f, mode: r.mode };
+    if (want === 'circle' && r.mode !== 'circle') toast('No encontré el círculo de la ventana: recorte como suelta.', 3200);
     const blob = await Proc.encode(r.canvas, cfg.quality);
     await Store.putPhoto(C.cur.key, side, blob);
     const fg = S.flags.get(C.cur.key) || {}; fg[side] = true; S.flags.set(C.cur.key, fg); dropUrl(C.cur.key);
@@ -220,13 +254,18 @@
       const b = await Store.getPhoto(C.cur.key, s), im = $('rv-' + s);
       if (im.dataset.u) URL.revokeObjectURL(im.dataset.u);
       if (b) { im.dataset.u = URL.createObjectURL(b); im.src = im.dataset.u; }
+      const sh = C.shots[s], cb = $('crop-' + s);
+      cb.style.display = sh && sh.frame ? '' : 'none';
+      if (sh && sh.frame) cb.textContent = sh.mode === 'circle' ? 'Recorte ◯' : 'Recorte ▢';
     }
   }
   async function showReview(auto) {
     await paintReview(); $('review').classList.remove('hidden');
     const bar = $('rv-bar'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)';
     clearTimeout(C.reviewT);
-    if (auto) { void bar.offsetWidth; bar.style.transition = 'transform 2.6s linear'; bar.style.transform = 'scaleX(0)'; C.reviewT = setTimeout(next, 2600); }
+    const secs = +cfg.review || 0;
+    $('rv-bar').parentElement.style.visibility = (auto && secs) ? 'visible' : 'hidden';
+    if (auto && secs) { void bar.offsetWidth; bar.style.transition = `transform ${secs}s linear`; bar.style.transform = 'scaleX(0)'; C.reviewT = setTimeout(next, secs * 1000); }
   }
   const stopAuto = () => { clearTimeout(C.reviewT); const bar = $('rv-bar'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(0)'; };
   function next() {
@@ -239,13 +278,42 @@
     stopAuto();
     let base = C.shots[side] && C.shots[side].canvas;
     if (!base) { const b = await Store.getPhoto(C.cur.key, side); if (!b) return; const im = await createImageBitmap(b); base = document.createElement('canvas'); base.width = im.width; base.height = im.height; base.getContext('2d').drawImage(im, 0, 0); }
-    const rc = Proc.rotate(base, deg); C.shots[side] = { canvas: rc, rot: 0 };
+    const rc = Proc.rotate(base, deg); C.shots[side] = Object.assign(C.shots[side] || {}, { canvas: rc });
     await Store.putPhoto(C.cur.key, side, await Proc.encode(rc, cfg.quality)); dropUrl(C.cur.key); await paintReview();
   }
 
+  async function recrop(side) {
+    stopAuto();
+    const sh = C.shots[side]; if (!sh || !sh.frame) return;
+    const to = sh.mode === 'circle' ? 'loose' : 'circle';
+    const r = Proc.make(sh.frame, { out: cfg.out, minT: cfg.minT, mode: to });
+    if (!r) return toast('No se pudo recortar de nuevo.');
+    if (to === 'circle' && r.mode !== 'circle') return toast('No encuentro el círculo en esta foto.');
+    sh.canvas = r.canvas; sh.mode = r.mode;
+    await Store.putPhoto(C.cur.key, side, await Proc.encode(r.canvas, cfg.quality)); dropUrl(C.cur.key); await paintReview();
+  }
+
+  /* ---------- VISOR Y DETALLE ---------- */
+  let ignorePop = 0;
+  const layerOpen = () => history.pushState({ layer: 1 }, '');
+  function layerClose(el) { el.classList.add('hidden'); if (history.state && history.state.layer) { ignorePop++; history.back(); } }
+  function openViewer(src) { if (!src) return; const im = $('vw-img'); im.classList.remove('z'); im.src = src; $('viewer').classList.remove('hidden'); layerOpen(); }
+  let detailKey = null;
+  async function openDetail(key) {
+    const e = S.ej.find(x => x.key === key); if (!e) return; detailKey = key;
+    $('dt-name').textContent = `${e.denom}${e.km ? ' · ' + e.km : ''}`; $('dt-sub').textContent = `${e.country} · ${e.year || 'S/F'} · ${e.grade}`;
+    for (const side of ['front', 'back']) {
+      const im = $('dt-' + side), b = await Store.getPhoto(key, side);
+      if (im.dataset.u) URL.revokeObjectURL(im.dataset.u);
+      if (b) { im.dataset.u = URL.createObjectURL(b); im.src = im.dataset.u; } else { im.removeAttribute('src'); im.dataset.u = ''; }
+    }
+    $('detail').classList.remove('hidden'); layerOpen();
+  }
+  const startFrom = key => openSession([key, ...S.ej.filter(x => (!S.country || x.country === S.country) && !hasBoth(x.key) && x.key !== key).map(x => x.key)]);
+
   /* ---------- AJUSTES ---------- */
   function openSheet() {
-    $('s-auto').checked = cfg.auto; $('s-still').value = cfg.still; $('s-minT').value = cfg.minT; $('s-out').value = String(cfg.out); $('s-sound').checked = cfg.sound;
+    $('s-auto').checked = cfg.auto; $('s-still').value = cfg.still; $('s-minT').value = cfg.minT; $('s-out').value = String(cfg.out); $('s-sound').checked = cfg.sound; $('s-carton').value = cfg.cartonMode; $('s-review').value = String(cfg.review);
     $('s-still-v').textContent = (cfg.still / 1000).toFixed(1) + ' s sin moverse'; $('sheet').classList.remove('hidden'); fillDevices();
   }
   function bindSettings() {
@@ -253,6 +321,8 @@
     $('s-still').oninput = e => { cfg.still = +e.target.value; $('s-still-v').textContent = (cfg.still / 1000).toFixed(1) + ' s sin moverse'; saveCfg(); };
     $('s-minT').oninput = e => { cfg.minT = +e.target.value; saveCfg(); };
     $('s-out').onchange = e => { cfg.out = +e.target.value; saveCfg(); };
+    $('s-carton').onchange = e => { cfg.cartonMode = e.target.value; saveCfg(); };
+    $('s-review').onchange = e => { cfg.review = +e.target.value; saveCfg(); };
     $('s-sound').onchange = e => { cfg.sound = e.target.checked; saveCfg(); };
     $('s-device').onchange = async e => { cfg.deviceId = e.target.value; saveCfg(); if (C.live) { try { await startStream(); } catch (x) { toast('No se pudo cambiar de cámara.'); } } };
     $('sheet-close').onclick = () => $('sheet').classList.add('hidden');
@@ -262,14 +332,15 @@
   /* ---------- ARRANQUE ---------- */
   function bind() {
     $('btn-load').onclick = () => $('file-json').click();
+    $('chk-go').onclick = checkCoin; $('chk-q').onkeydown = e => { if (e.key === 'Enter') checkCoin(); };
     $('file-json').onchange = async e => { const f = e.target.files[0]; if (f) await importBackup(f); e.target.value = ''; };
     $('f-country').onchange = e => { S.country = e.target.value; renderHome(); };
     $('f-pending').onchange = e => { S.pending = e.target.checked; renderHome(); };
     $('btn-start').onclick = () => { const q = filtered().filter(e => !hasBoth(e.key)).map(e => e.key); if (q.length) openSession(q); };
     $('list').onclick = e => {
       const it = e.target.closest('.item'); if (!it) return;
-      const key = it.dataset.key, rest = S.ej.filter(x => (!S.country || x.country === S.country) && !hasBoth(x.key) && x.key !== key).map(x => x.key);
-      openSession([key, ...rest]);
+      const key = it.dataset.key, f = S.flags.get(key) || {};
+      if (f.front || f.back) openDetail(key); else startFrom(key);
     };
     $('btn-export').onclick = exportZip;
     $('btn-settings').onclick = openSheet;
@@ -278,14 +349,27 @@
     $('cam-skip').onclick = () => { if (C.busy) return; S.qi++; if (S.qi >= S.queue.length) return closeSession(); C.armed = false; beginCurrent(); };
     $('cam-auto').onclick = () => { cfg.auto = !cfg.auto; saveCfg(); updateStep(); };
     $('rv-next').onclick = next;
+    $('dt-close').onclick = () => layerClose($('detail'));
+    $('detail').onclick = e => { if (e.target.id === 'detail') layerClose($('detail')); else if (e.target.tagName === 'IMG') openViewer(e.target.src); };
+    $('dt-redo').onclick = () => { const k = detailKey; $('detail').classList.add('hidden'); startFrom(k); };
+    $('dt-del').onclick = async () => { if (!confirm('¿Borrar las fotos de este ejemplar?')) return; await Store.delPhotos(detailKey); dropUrl(detailKey); layerClose($('detail')); await refresh(); };
+    $('vw-close').onclick = () => layerClose($('viewer'));
+    $('vw-img').onclick = e => e.target.classList.toggle('z');
     $('review').addEventListener('click', e => {
+      if (e.target.tagName === 'IMG') { stopAuto(); return openViewer(e.target.src); }
       const b = e.target.closest('button'); if (!b) return stopAuto();
       stopAuto();
+      if (b.dataset.crop) return recrop(b.dataset.crop);
       if (b.dataset.rot) { const [s, d] = b.dataset.rot.split(':'); rotateSide(s, +d); }
       if (b.dataset.redo) { C.redo = b.dataset.redo; C.step = b.dataset.redo; $('review').classList.add('hidden'); C.armed = false; updateStep(); setMsg('Repite la ' + (C.redo === 'front' ? 'foto del anverso' : 'foto del reverso')); }
     });
     document.addEventListener('keydown', e => { if (!$('cam').classList.contains('hidden') && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if ($('review').classList.contains('hidden')) capture(); else next(); } });
-    window.addEventListener('popstate', () => { if (!$('cam').classList.contains('hidden')) closeSession(true); else $('sheet').classList.add('hidden'); });
+    window.addEventListener('popstate', () => {
+      if (ignorePop > 0) { ignorePop--; return; }
+      if (!$('viewer').classList.contains('hidden')) return $('viewer').classList.add('hidden');
+      if (!$('detail').classList.contains('hidden')) return $('detail').classList.add('hidden');
+      if (!$('cam').classList.contains('hidden')) closeSession(true); else $('sheet').classList.add('hidden');
+    });
     bindSettings();
   }
 

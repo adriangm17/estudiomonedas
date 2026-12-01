@@ -162,6 +162,76 @@
     });
   }
 
-  const api = { estimateBackground, distanceMap, otsu, largestComponent, fillHoles, analyze, backgroundGains, dilate, erode };
+
+  /* Círculo dentro de un objeto (p. ej. la ventana de un cartón de monedas): transformada de Hough por dirección del gradiente.
+     d: RGBA, bbox: caja del objeto (de analyze). Devuelve { cx, cy, r, score } en píxeles de d, o null si no hay un círculo claro. */
+  function findCircle(d, w, h, bbox) {
+    const hw = w >> 1, hh = h >> 1, g = new Float32Array(hw * hh);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+      let a = 0; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ((2 * y + dy) * w + 2 * x + dx) * 4; a += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+      g[y * hw + x] = a / 4;
+    }
+    const x0 = Math.max(1, bbox.x0 >> 1), y0 = Math.max(1, bbox.y0 >> 1), x1 = Math.min(hw - 2, bbox.x1 >> 1), y1 = Math.min(hh - 2, bbox.y1 >> 1);
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, S = Math.min(bw, bh);
+    if (S < 30) return null;
+    const rMin = Math.max(6, Math.round(S * 0.15)), rMax = Math.round(S * 0.5), nR = rMax - rMin + 1;
+    // bordes (Sobel) con umbral por percentil
+    const ex = [], ey = [], ux = [], uy = [], mags = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * hw + x;
+      const gx = (g[i - hw + 1] + 2 * g[i + 1] + g[i + hw + 1]) - (g[i - hw - 1] + 2 * g[i - 1] + g[i + hw - 1]);
+      const gy = (g[i + hw - 1] + 2 * g[i + hw] + g[i + hw + 1]) - (g[i - hw - 1] + 2 * g[i - hw] + g[i - hw + 1]);
+      const m = Math.hypot(gx, gy); if (m > 0) { ex.push(x); ey.push(y); ux.push(gx / m); uy.push(gy / m); mags.push(m); }
+    }
+    if (mags.length < 50) return null;
+    const sorted = Float32Array.from(mags).sort(), thr = Math.max(40, 0.25 * sorted[Math.floor(sorted.length * 0.98)]);   // relativo a los bordes más fuertes (no a un percentil: el contorno del cartón se comería el cupo)
+    const acc = new Uint16Array(nR * bw * bh);
+    for (let k = 0; k < ex.length; k++) {
+      if (mags[k] < thr) continue;
+      for (let ri = 0; ri < nR; ri++) {
+        const r = rMin + ri;
+        for (let sg = -1; sg <= 1; sg += 2) {
+          const cx = Math.round(ex[k] + sg * ux[k] * r) - x0, cy = Math.round(ey[k] + sg * uy[k] * r) - y0;
+          if (cx >= 0 && cy >= 0 && cx < bw && cy < bh) acc[(ri * bh + cy) * bw + cx]++;
+        }
+      }
+    }
+    // mejor círculo por fracción de circunferencia apoyada. Los votos caen repartidos por el redondeo y el grosor del borde:
+    // se suma un entorno de 3×3×3 (centro y radio) antes de buscar el máximo.
+    const best = [], cell = (ri, y, x) => (ri < 0 || ri >= nR || y < 0 || y >= bh || x < 0 || x >= bw) ? 0 : acc[(ri * bh + y) * bw + x];
+    for (let ri = 0; ri < nR; ri++) {
+      let m = 0, mi = 0;
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        if (!acc[(ri * bh + y) * bw + x]) continue;
+        let t = 0; for (let dr = -1; dr <= 1; dr++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += cell(ri + dr, y + dy, x + dx);
+        if (t > m) { m = t; mi = y * bw + x; }
+      }
+      best.push({ r: rMin + ri, score: m / (2 * Math.PI * (rMin + ri)), cx: (mi % bw) + x0, cy: Math.floor(mi / bw) + y0 });
+    }
+    const top = Math.max(...best.map(b => b.score));
+    if (top < 0.5) return null;
+    const pick = best.filter(b => b.score >= top * 0.9).sort((a, b) => b.r - a.r)[0];
+    // ajuste fino por mínimos cuadrados (Kåsa) con los puntos de borde cercanos a la circunferencia
+    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sz = 0, sxz = 0, syz = 0;
+    for (let k = 0; k < ex.length; k++) {
+      if (mags[k] < thr) continue;
+      if (Math.abs(Math.hypot(ex[k] - pick.cx, ey[k] - pick.cy) - pick.r) > 3) continue;
+      const x = ex[k], y = ey[k], z = x * x + y * y; n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sz += z; sxz += x * z; syz += y * z;
+    }
+    let cx = pick.cx, cy = pick.cy, r = pick.r;
+    if (n > 20) {
+      const A = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]], B = [sxz / 2, syz / 2, sz / 2];
+      const det = M => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+      const D = det(A);
+      if (Math.abs(D) > 1e-6) {
+        const col = i => A.map((row, ri) => row.map((v, ci) => ci === i ? B[ri] : v));
+        const a = det(col(0)) / D, b = det(col(1)) / D, c = det(col(2)) / D, rr = Math.sqrt(Math.max(0, c + a * a + b * b));
+        if (Math.abs(rr - pick.r) < 4 && Math.hypot(a - pick.cx, b - pick.cy) < 4) { cx = a; cy = b; r = rr; }
+      }
+    }
+    return { cx: cx * 2 + 0.5, cy: cy * 2 + 0.5, r: r * 2, score: top };
+  }
+
+  const api = { findCircle, estimateBackground, distanceMap, otsu, largestComponent, fillHoles, analyze, backgroundGains, dilate, erode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Segment = api;
 })(typeof self !== 'undefined' ? self : this);

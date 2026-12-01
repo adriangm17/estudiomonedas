@@ -31,6 +31,13 @@
     <div class="muted small" style="margin-top:8px">En Plaza Mayor: Ajustes → Exportar. Aquí eliges ese archivo .json. Solo se leen tus ejemplares; las fotos del catálogo se ignoran.</div>
   </section>
 
+  <details class="card" id="card-check">
+    <summary class="card-t" style="cursor:pointer">¿Falta alguna moneda? Revisar una ficha</summary>
+    <div class="muted small" style="margin:6px 0 8px">Escribe país y KM# (p. ej. «georgia km79»). Te dice si entra en la cola y por qué.</div>
+    <div class="row"><input id="chk-q" class="inp" placeholder="país km# o denominación" autocomplete="off"><button class="btn ghost" id="chk-go">Revisar</button></div>
+    <div id="chk-out" class="small" style="margin-top:8px"></div>
+  </details>
+
   <section class="card hidden" id="card-progress">
     <div class="row">
       <div class="big"><span id="p-done">0</span><span class="of"> / <span id="p-total">0</span></span></div>
@@ -73,12 +80,12 @@
     </div>
   </div>
   <div id="review" class="hidden">
-        <div class="rv-title">Guardada ✓</div>
+        <div class="rv-title">Guardada ✓</div><div class="muted small" id="rv-hint">Toca una foto para verla grande</div>
         <div class="rv-pair">
           <div class="rv-side"><div class="chk-bg"><img id="rv-front" alt="Anverso"></div>
-            <div class="rv-btns"><button data-rot="front:-90">↺</button><button data-rot="front:90">↻</button><button data-redo="front">Repetir</button></div></div>
+            <div class="rv-btns"><button data-rot="front:-90">↺</button><button data-rot="front:90">↻</button><button data-crop="front" id="crop-front">Recorte</button><button data-redo="front">Repetir</button></div></div>
           <div class="rv-side"><div class="chk-bg"><img id="rv-back" alt="Reverso"></div>
-            <div class="rv-btns"><button data-rot="back:-90">↺</button><button data-rot="back:90">↻</button><button data-redo="back">Repetir</button></div></div>
+            <div class="rv-btns"><button data-rot="back:-90">↺</button><button data-rot="back:90">↻</button><button data-crop="back" id="crop-back">Recorte</button><button data-redo="back">Repetir</button></div></div>
         </div>
         <button class="btn primary" id="rv-next">Siguiente</button>
         <div class="rv-timer"><i id="rv-bar"></i></div>
@@ -94,6 +101,26 @@
   </div>
 </div>
 
+<!-- ===== DETALLE DE UN EJEMPLAR CON FOTOS ===== -->
+<div id="detail" class="hidden">
+  <div class="sheet-box">
+    <div class="row"><div><div class="card-t" id="dt-name">—</div><div class="muted small" id="dt-sub"></div></div><button class="icon-btn" id="dt-close">✕</button></div>
+    <div class="rv-pair" style="margin:12px 0">
+      <div class="rv-side"><div class="chk-bg"><img id="dt-front" alt="Anverso"></div></div>
+      <div class="rv-side"><div class="chk-bg"><img id="dt-back" alt="Reverso"></div></div>
+    </div>
+    <div class="muted small" style="text-align:center;margin-bottom:10px">Toca una foto para verla grande</div>
+    <div class="row"><button class="btn ghost" id="dt-del">Borrar fotos</button><button class="btn primary" id="dt-redo">Repetir fotos</button></div>
+  </div>
+</div>
+
+<!-- ===== VISOR GRANDE ===== -->
+<div id="viewer" class="hidden">
+  <div class="vw-scroll"><img id="vw-img" alt=""></div>
+  <button class="icon-btn vw-close" id="vw-close" aria-label="Cerrar">✕</button>
+  <div class="vw-hint">Toca la foto para ampliar</div>
+</div>
+
 <!-- ===== AJUSTES ===== -->
 <div id="sheet" class="hidden">
   <div class="sheet-box">
@@ -103,6 +130,10 @@
     <label class="set"><span>Sensibilidad al fondo<small>Súbela si el fondo tiene ruido o sombras; bájala si la moneda es poco contrastada</small></span><input type="range" id="s-minT" min="12" max="45" step="1"></label>
     <label class="set"><span>Tamaño de la foto<small>Lado en píxeles (cuadrada)</small></span>
       <select id="s-out"><option>600</option><option>900</option><option>1200</option></select></label>
+    <label class="set"><span>Encartonadas y coincards<small>«Círculo»: detecta la ventana y recorta solo la moneda. «Como suelta»: recorta el cartón entero</small></span>
+      <select id="s-carton"><option value="circle">Círculo de la moneda</option><option value="loose">Como suelta</option></select></label>
+    <label class="set"><span>Revisión tras guardar<small>Cuánto se ve el resultado antes de pasar a la siguiente</small></span>
+      <select id="s-review"><option value="0">Esperar (manual)</option><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option></select></label>
     <label class="set"><span>Sonido al disparar</span><input type="checkbox" id="s-sound"></label>
     <label class="set"><span>Cámara</span><select id="s-device"><option value="">Trasera (por defecto)</option></select></label>
   </div>

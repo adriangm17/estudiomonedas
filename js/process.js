@@ -24,8 +24,19 @@ const Proc = (() => {
     o = o || {};
     const OUT = o.out || 900;
     const sm = toSmall(src, 480);
-    const a = Segment.analyze(sm.x.getImageData(0, 0, sm.w, sm.h).data, sm.w, sm.h, { minThreshold: o.minT });
+    const sdata = sm.x.getImageData(0, 0, sm.w, sm.h).data;
+    const a = Segment.analyze(sdata, sm.w, sm.h, { minThreshold: o.minT });
     if (!a.area || a.fraction < 0.01) return null;
+    // Cartón / coincard: se busca el círculo de la ventana y se recorta solo la moneda (máscara = disco), sin el cartón
+    let mode = 'loose', disc = null;
+    if (o.mode === 'circle') {
+      const c = Segment.findCircle(sdata, sm.w, sm.h, a.bbox);
+      if (c) {
+        const r = c.r * 0.975, m = new Uint8Array(sm.w * sm.h);
+        for (let y = Math.max(0, Math.floor(c.cy - r)); y <= Math.min(sm.h - 1, Math.ceil(c.cy + r)); y++) for (let x = Math.max(0, Math.floor(c.cx - r)); x <= Math.min(sm.w - 1, Math.ceil(c.cx + r)); x++) if ((x - c.cx) * (x - c.cx) + (y - c.cy) * (y - c.cy) <= r * r) m[y * sm.w + x] = 1;
+        disc = { cx: c.cx, cy: c.cy, r }; a.mask = m; a.bbox = { x0: Math.floor(c.cx - r), y0: Math.floor(c.cy - r), x1: Math.ceil(c.cx + r), y1: Math.ceil(c.cy + r) }; mode = 'circle';
+      }
+    }
     const bw = a.bbox.x1 - a.bbox.x0 + 3, bh = a.bbox.y1 - a.bbox.y0 + 3;
     const side = Math.max(bw, bh) / FILL;
     const sx = (a.bbox.x0 + a.bbox.x1 + 1) / 2 - side / 2, sy = (a.bbox.y0 + a.bbox.y1 + 1) / 2 - side / 2;   // coords. del tamaño pequeño
@@ -48,13 +59,18 @@ const Proc = (() => {
 
     const al0 = new Float32Array(OUT * OUT); for (let i = 0; i < al0.length; i++) al0[i] = ma[i * 4 + 3];
     const alB = boxBlur(boxBlur(al0, OUT, OUT, Math.max(2, Math.round(OUT / 300))), OUT, OUT, Math.max(2, Math.round(OUT / 300)));
+    // en modo círculo el borde se calcula exacto a la resolución de salida (sin escalones)
+    const k2 = OUT / side, dcx = disc ? (disc.cx - sx) * k2 : 0, dcy = disc ? (disc.cy - sy) * k2 : 0, dr = disc ? disc.r * k2 : 0;
     for (let i = 0; i < px.length; i += 4) {
-      let al = (alB[i >> 2] - 128) * 2.4 + 128; px[i + 3] = al < 0 ? 0 : al > 255 ? 255 : al;
+      let al;
+      if (disc) { const q = i >> 2, dd = Math.hypot((q % OUT) + 0.5 - dcx, ((q / OUT) | 0) + 0.5 - dcy); al = (dr - dd + 0.5) * 255; }
+      else al = (alB[i >> 2] - 128) * 2.4 + 128;
+      px[i + 3] = al < 0 ? 0 : al > 255 ? 255 : al;
       const r = px[i] * g[0], gg = px[i + 1] * g[1], b = px[i + 2] * g[2];
       px[i] = r > 255 ? 255 : r; px[i + 1] = gg > 255 ? 255 : gg; px[i + 2] = b > 255 ? 255 : b;
     }
     ctx.putImageData(img, 0, 0);
-    return { canvas: out, ok: a.ok, fraction: a.fraction };
+    return { canvas: out, ok: a.ok, fraction: a.fraction, mode };
   }
 
   function rotate(canvas, deg) {
