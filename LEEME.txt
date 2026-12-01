@@ -40,3 +40,13 @@ NOVEDADES (0.1b)
 - 0.1d: la base de datos ya no se «actualiza» al abrir (evita bloqueos si hay otra pestaña/app de Estudio abierta); los errores al cargar la copia se muestran en pantalla.
 - 0.1e (enfoque): botones «Enfocar» y «Cámara ⟲» (cambia entre las cámaras traseras), zoom y foco manual si el móvil los permite. Tocar la pantalla ahora ENFOCA (para disparar a mano: botón naranja o Espacio/Intro).
   Si la imagen sale borrosa: el móvil tiene una distancia mínima de enfoque (10-30 cm). Aleja el móvil a 25-30 cm y sube el zoom; usa la cámara principal (no la gran angular ni la macro).
+
+CAMBIOS 0.1h (versión actual)
+- Quitada la valoración del estado (F-UNC): no se puede hacer fiable de forma automática.
+- Al hacer cada foto se aplican SOLOS: recortar y centrar, quitar el fondo y, en encartonadas, quedarse solo con la moneda (círculo).
+  Se pueden desactivar en Ajustes -> «Filtros automáticos al hacer la foto».
+- Igualar luz y color es OPCIONAL: no se aplica solo; se elige en el menú de después de las dos fotos (o se activa en Ajustes si lo quieres siempre).
+- Tras las dos fotos no se pasa a la siguiente moneda sola: sale el menú con girar, repetir y filtros, y el botón «Guardar y siguiente».
+  En ese menú puedes cambiar los filtros para esa moneda y pulsar «Aplicar filtros». «Original» los quita todos.
+- La foto original (sin tocar) queda siempre guardada aparte.
+- El nivel de zoom (y el foco manual si lo usas) se mantiene entre monedas, sesiones y al cambiar de cámara.

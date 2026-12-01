@@ -80,16 +80,26 @@
     </div>
   </div>
   <div id="review" class="hidden">
-        <div class="rv-title">Guardada ✓</div><div class="muted small" id="rv-hint">Toca una foto para verla grande</div>
-        <div class="rv-pair">
-          <div class="rv-side"><div class="chk-bg"><img id="rv-front" alt="Anverso"></div>
-            <div class="rv-btns"><button data-rot="front:-90">↺</button><button data-rot="front:90">↻</button><button data-crop="front" id="crop-front">Recorte</button><button data-redo="front">Repetir</button></div></div>
-          <div class="rv-side"><div class="chk-bg"><img id="rv-back" alt="Reverso"></div>
-            <div class="rv-btns"><button data-rot="back:-90">↺</button><button data-rot="back:90">↻</button><button data-crop="back" id="crop-back">Recorte</button><button data-redo="back">Repetir</button></div></div>
-        </div>
-        <button class="btn primary" id="rv-next">Siguiente</button>
-        <div class="rv-timer"><i id="rv-bar"></i></div>
+    <div class="rv-title">Fotos hechas ✓</div>
+    <div class="muted small" id="rv-hint">Foto original, sin filtros · toca una para verla grande</div>
+    <div class="rv-pair">
+      <div class="rv-side"><div class="chk-bg"><img id="rv-front" alt="Anverso"></div>
+        <div class="rv-btns"><button data-rot="front:-90">↺</button><button data-rot="front:90">↻</button><button data-redo="front">Repetir</button></div></div>
+      <div class="rv-side"><div class="chk-bg"><img id="rv-back" alt="Reverso"></div>
+        <div class="rv-btns"><button data-rot="back:-90">↺</button><button data-rot="back:90">↻</button><button data-redo="back">Repetir</button></div></div>
+    </div>
+    <div class="fx">
+      <div class="muted small">Filtros de esta moneda: cambia lo que quieras y pulsa «Aplicar»</div>
+      <div class="chips">
+        <button class="chip" id="fx-crop">Recortar y centrar</button>
+        <button class="chip" id="fx-bg">Quitar fondo</button>
+        <button class="chip" id="fx-norm">Igualar luz y color (opcional)</button>
+        <button class="chip" id="fx-circle">Cartón: solo la moneda (círculo)</button>
       </div>
+      <div class="fx-btns"><button class="btn ghost" id="fx-apply">Aplicar filtros</button><button class="btn ghost" id="fx-reset">Original</button></div>
+    </div>
+    <div class="rv-save"><button class="btn primary big-btn" id="rv-next">Guardar y siguiente</button></div>
+  </div>
   <div class="cam-bottom">
     <div class="cam-tools">
       <button class="btn ghost sm" id="t-focus">Enfocar</button>
@@ -136,10 +146,11 @@
     <label class="set"><span>Sensibilidad al fondo<small>Súbela si el fondo tiene ruido o sombras; bájala si la moneda es poco contrastada</small></span><input type="range" id="s-minT" min="12" max="45" step="1"></label>
     <label class="set"><span>Tamaño de la foto<small>Lado en píxeles (cuadrada)</small></span>
       <select id="s-out"><option>600</option><option>900</option><option>1200</option></select></label>
-    <label class="set"><span>Encartonadas y coincards<small>«Círculo»: detecta la ventana y recorta solo la moneda. «Como suelta»: recorta el cartón entero</small></span>
-      <select id="s-carton"><option value="circle">Círculo de la moneda</option><option value="loose">Como suelta</option></select></label>
-    <label class="set"><span>Revisión tras guardar<small>Cuánto se ve el resultado antes de pasar a la siguiente</small></span>
-      <select id="s-review"><option value="0">Esperar (manual)</option><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option></select></label>
+    <div class="set-h">Filtros automáticos al hacer la foto<small>El original siempre se guarda aparte. Desde el menú de después de las dos fotos puedes cambiarlos para esa moneda.</small></div>
+    <label class="set"><span>Recortar y centrar</span><input type="checkbox" id="s-fx-crop"></label>
+    <label class="set"><span>Quitar el fondo</span><input type="checkbox" id="s-fx-bg"></label>
+    <label class="set"><span>Encartonadas: solo la moneda (círculo)<small>Detecta la ventana del cartón y recorta la moneda</small></span><input type="checkbox" id="s-fx-circle"></label>
+    <label class="set"><span>Igualar luz y color<small>Opcional: normalmente mejor elegirlo a mano en el menú de después</small></span><input type="checkbox" id="s-fx-norm"></label>
     <label class="set"><span>Sonido al disparar</span><input type="checkbox" id="s-sound"></label>
     <label class="set"><span>Cámara</span><select id="s-device"><option value="">Trasera (por defecto)</option></select></label>
   </div>

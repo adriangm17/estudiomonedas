@@ -39,13 +39,14 @@ const Store = (() => {
   }
   async function replaceLite(list) { const d = await openLite(), tx = d.transaction('lite', 'readwrite'), st = tx.objectStore('lite'); st.clear(); list.forEach(e => st.put(e)); return done(tx); }
   async function allLite() { const d = await openLite(); return req(d.transaction('lite').objectStore('lite').getAll()); }
+  async function putEj(e) { await open(); const tx = db.transaction('ej', 'readwrite'); tx.objectStore('ej').put(e); return done(tx); }
   async function putPhoto(key, side, blob) { await open(); const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(blob, key + '|' + side); return done(tx); }
   async function getPhoto(key, side) { await open(); return (await req(db.transaction('photos').objectStore('photos').get(key + '|' + side))) || null; }
-  async function delPhotos(key) { await open(); const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').delete(key + '|front'); tx.objectStore('photos').delete(key + '|back'); return done(tx); }
+  async function delPhotos(key) { await open(); const tx = db.transaction('photos', 'readwrite'); ['front', 'back', 'rawfront', 'rawback'].forEach(k => tx.objectStore('photos').delete(key + '|' + k)); return done(tx); }
   async function photoFlags() {
     await open(); const keys = await req(db.transaction('photos').objectStore('photos').getAllKeys()), m = new Map();
     keys.forEach(k => { const i = k.lastIndexOf('|'), key = k.slice(0, i), side = k.slice(i + 1); const f = m.get(key) || {}; f[side] = true; m.set(key, f); });
     return m;
   }
-  return { open, allEj, replaceEj, replaceLite, allLite, putPhoto, getPhoto, delPhotos, photoFlags };
+  return { open, allEj, replaceEj, putEj, replaceLite, allLite, putPhoto, getPhoto, delPhotos, photoFlags };
 })();

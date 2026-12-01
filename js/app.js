@@ -5,7 +5,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const TICK = 200;                       // cada cuánto se mira la imagen en vivo (ms)
-  const DEF = { auto: true, still: 900, minT: 20, out: 900, quality: 0.92, sound: true, deviceId: '', cartonMode: 'circle', review: 4 };
+  const DEF = { auto: true, still: 900, minT: 20, out: 900, quality: 0.92, sound: true, deviceId: '', always: { crop: true, bg: true, circle: true, norm: false }, zoom: null, mfOn: false, mfDist: null };
   const cfg = Object.assign({}, DEF, (() => { try { return JSON.parse(localStorage.getItem('estudio_cfg') || '{}'); } catch (e) { return {}; } })());
   const saveCfg = () => { try { localStorage.setItem('estudio_cfg', JSON.stringify(cfg)); } catch (e) {} };
 
@@ -129,7 +129,7 @@
       for (const side of ['front', 'back']) {
         if (!f[side]) continue;
         const blob = await Store.getPhoto(e.key, side); if (!blob) continue;
-        const name = `${base} ${side === 'front' ? 'anverso' : 'reverso'}.${blob.type === 'image/png' ? 'png' : 'webp'}`;
+        const name = `${base} ${side === 'front' ? 'anverso' : 'reverso'}.${blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp'}`;
         entries.push({ name: 'fotos/' + name, blob }); rec[side] = 'fotos/' + name;
       }
       man.push(rec);
@@ -148,7 +148,7 @@
     if (!cfg.sound) return;
     try { if (navigator.vibrate) navigator.vibrate(25); C.audio = C.audio || new (window.AudioContext || window.webkitAudioContext)(); const a = C.audio, o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .07); } catch (e) {}
   }
-  const modeFor = e => ((e.format === 'carton' || e.format === 'coincard') && cfg.cartonMode === 'circle') ? 'circle' : 'loose';
+  const isCard = e => e && (e.format === 'carton' || e.format === 'coincard');
   const setMsg = t => { $('cam-msg').textContent = t; };
 
   function stopTracks() { if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; }
@@ -172,11 +172,19 @@
   function setupTools() {
     const tr = C.stream && C.stream.getVideoTracks()[0]; C.track = tr || null;
     const caps = (tr && tr.getCapabilities) ? tr.getCapabilities() : {}, modes = caps.focusMode || []; C.caps = caps;
-    if (tr && modes.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    if (tr && modes.includes('continuous') && !cfg.mfOn) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
     const zw = $('t-zoom-w'), z = $('t-zoom');
-    if (caps.zoom) { zw.classList.remove('hidden'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1; z.value = (tr.getSettings && tr.getSettings().zoom) || caps.zoom.min; } else zw.classList.add('hidden');
+    if (caps.zoom) {
+      zw.classList.remove('hidden'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+      // el zoom elegido se recuerda entre monedas, sesiones y cámaras
+      const want = cfg.zoom != null ? Math.min(caps.zoom.max, Math.max(caps.zoom.min, cfg.zoom)) : ((tr.getSettings && tr.getSettings().zoom) || caps.zoom.min);
+      z.value = want; if (cfg.zoom != null) tr.applyConstraints({ advanced: [{ zoom: want }] }).catch(() => {});
+    } else zw.classList.add('hidden');
     const mw = $('t-mf-w'), fd = $('t-fd');
-    if (caps.focusDistance && modes.includes('manual')) { mw.classList.remove('hidden'); fd.min = caps.focusDistance.min; fd.max = caps.focusDistance.max; fd.step = caps.focusDistance.step || 0.01; fd.value = (tr.getSettings && tr.getSettings().focusDistance) || caps.focusDistance.min; fd.disabled = true; $('t-mf').checked = false; } else mw.classList.add('hidden');
+    if (caps.focusDistance && modes.includes('manual')) { mw.classList.remove('hidden'); fd.min = caps.focusDistance.min; fd.max = caps.focusDistance.max; fd.step = caps.focusDistance.step || 0.01; const fv = cfg.mfDist != null ? Math.min(caps.focusDistance.max, Math.max(caps.focusDistance.min, cfg.mfDist)) : ((tr.getSettings && tr.getSettings().focusDistance) || caps.focusDistance.min);
+      fd.value = fv; fd.disabled = !cfg.mfOn; $('t-mf').checked = !!cfg.mfOn;
+      if (cfg.mfOn) tr.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: fv }] }).catch(() => {});
+    } else mw.classList.add('hidden');
   }
   const adv = o => (C.track ? C.track.applyConstraints({ advanced: [o] }) : Promise.reject());
   async function focusNow() {
@@ -214,7 +222,7 @@
     beginCurrent();
   }
   function closeSession(fromPop) {
-    stopStream(); clearTimeout(C.reviewT); $('review').classList.add('hidden');
+    stopStream(); $('review').classList.add('hidden');
     $('cam').classList.add('hidden'); $('home').classList.remove('hidden');
     if (!fromPop && history.state && history.state.cam) { ignorePop++; history.back(); }
     refresh();
@@ -223,7 +231,7 @@
   function beginCurrent() {
     const key = S.queue[S.qi], e = S.ej.find(x => x.key === key);
     if (!e) return closeSession();
-    C.cur = e; C.step = 'front'; C.redo = null; C.shots = {}; C.hist = [];
+    C.cur = e; C.step = 'front'; C.redo = null; C.shots = {}; C.hist = []; C.sel = Object.assign({}, cfg.always);
     $('review').classList.add('hidden');
     $('cam-name').textContent = `${e.denom}${e.km ? ' · ' + e.km : ''}`;
     $('cam-sub').textContent = `${e.country} · ${e.year || 'S/F'} · ${e.grade}`;
@@ -262,67 +270,68 @@
     if (C.busy || !C.live) return;
     C.busy = true;
     const v = $('video'), f = document.createElement('canvas'); f.width = v.videoWidth; f.height = v.videoHeight; f.getContext('2d').drawImage(v, 0, 0);
+    const sm = Proc.toSmall(f, 160), a = Segment.analyze(sm.x.getImageData(0, 0, sm.w, sm.h).data, sm.w, sm.h, { minThreshold: cfg.minT });
+    if (!a.area || a.fraction < 0.01) { C.busy = false; return toast('No veo la moneda: fondo liso y moneda entera en cuadro.'); }
     const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); beep();
-    await new Promise(r => setTimeout(r, 30));
-    const want = modeFor(C.cur);
-    let r = null; try { r = Proc.make(f, { out: cfg.out, minT: cfg.minT, mode: want }); } catch (e) { console.error(e); }
-    if (!r) { C.busy = false; return toast('No veo la moneda: fondo liso y moneda entera en cuadro.'); }
     const side = C.redo || C.step;
-    C.shots[side] = { canvas: r.canvas, frame: f, mode: r.mode };
-    if (want === 'circle' && r.mode !== 'circle') toast('No encontré el círculo de la ventana: recorte como suelta.', 3200);
-    const blob = await Proc.encode(r.canvas, cfg.quality);
-    await Store.putPhoto(C.cur.key, side, blob);
+    const al = cfg.always, any = al.crop || al.bg || al.norm;
+    C.shots[side] = { frame: f, applied: any ? Object.assign({}, al) : null, rot: 0 };   // filtros automáticos de Ajustes; la luz/color solo si lo activas
+    await Store.putPhoto(C.cur.key, 'raw' + side, await Proc.encode(f, 0.93, false));    // el original siempre se conserva
+    const sr = await saveShot(side);
+    if (sr.circleFail) toast('No encontré el círculo de la ventana: recorte como moneda suelta.', 3500);
+    if (!sr.ok) toast('No pude recortar esta foto: se guardó el original.', 3500);
     const fg = S.flags.get(C.cur.key) || {}; fg[side] = true; S.flags.set(C.cur.key, fg); dropUrl(C.cur.key);
     C.armed = false; C.hist = []; C.empty = 0;
-    if (C.redo) { C.redo = null; C.busy = false; return showReview(false); }
+    if (C.redo) { C.redo = null; C.busy = false; return showReview(); }
     if (side === 'front') { C.step = 'back'; updateStep(); C.busy = false; return setMsg('Gira la moneda: ahora el reverso'); }
-    C.busy = false; showReview(true);
+    C.busy = false; showReview();
   }
 
-  /* ---------- REVISIÓN ---------- */
+  /* ---------- REVISIÓN (tras las dos fotos): girar, repetir y filtros a petición ---------- */
   async function paintReview() {
     for (const s of ['front', 'back']) {
       const b = await Store.getPhoto(C.cur.key, s), im = $('rv-' + s);
       if (im.dataset.u) URL.revokeObjectURL(im.dataset.u);
       if (b) { im.dataset.u = URL.createObjectURL(b); im.src = im.dataset.u; }
-      const sh = C.shots[s], cb = $('crop-' + s);
-      cb.style.display = sh && sh.frame ? '' : 'none';
-      if (sh && sh.frame) cb.textContent = sh.mode === 'circle' ? 'Recorte ◯' : 'Recorte ▢';
     }
+    const ap = C.shots.front && C.shots.front.applied, nm = { crop: 'recorte', bg: 'fondo quitado', norm: 'luz y color', circle: 'círculo del cartón' };
+    const act = ap ? Object.keys(nm).filter(k => ap[k] && (k !== 'circle' || isCard(C.cur))).map(k => nm[k]) : [];
+    $('rv-hint').textContent = (act.length ? 'Aplicado: ' + act.join(', ') : 'Foto original, sin filtros') + ' · toca una foto para verla grande';
   }
-  async function showReview(auto) {
-    await paintReview(); $('review').classList.remove('hidden');
-    const bar = $('rv-bar'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)';
-    clearTimeout(C.reviewT);
-    const secs = +cfg.review || 0;
-    $('rv-bar').parentElement.style.visibility = (auto && secs) ? 'visible' : 'hidden';
-    if (auto && secs) { void bar.offsetWidth; bar.style.transition = `transform ${secs}s linear`; bar.style.transform = 'scaleX(0)'; C.reviewT = setTimeout(next, secs * 1000); }
+  function paintChips() {
+    const f = C.sel || cfg.always; $('fx-crop').classList.toggle('on', f.crop); $('fx-bg').classList.toggle('on', f.bg); $('fx-norm').classList.toggle('on', f.norm); $('fx-circle').classList.toggle('on', f.circle);
+    $('fx-circle').style.display = isCard(C.cur) ? '' : 'none';
   }
-  const stopAuto = () => { clearTimeout(C.reviewT); const bar = $('rv-bar'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(0)'; };
+  async function showReview() {
+    await paintReview(); paintChips(); $('review').classList.remove('hidden'); $('review').scrollTop = 0;
+  }
   function next() {
-    clearTimeout(C.reviewT); $('review').classList.add('hidden');
+    $('review').classList.add('hidden');
     S.qi++; C.armed = false; C.hist = []; C.empty = 0;
     if (S.qi >= S.queue.length) { toast('¡Cola terminada! 🎉', 3500); return closeSession(); }
     beginCurrent();
   }
-  async function rotateSide(side, deg) {
-    stopAuto();
-    let base = C.shots[side] && C.shots[side].canvas;
-    if (!base) { const b = await Store.getPhoto(C.cur.key, side); if (!b) return; const im = await createImageBitmap(b); base = document.createElement('canvas'); base.width = im.width; base.height = im.height; base.getContext('2d').drawImage(im, 0, 0); }
-    const rc = Proc.rotate(base, deg); C.shots[side] = Object.assign(C.shots[side] || {}, { canvas: rc });
-    await Store.putPhoto(C.cur.key, side, await Proc.encode(rc, cfg.quality)); dropUrl(C.cur.key); await paintReview();
+  /* Genera la imagen de una cara: original (+ filtros aplicados) (+ giro) y la guarda */
+  async function saveShot(side) {
+    const sh = C.shots[side]; if (!sh) return { ok: true };
+    let canvas = sh.frame, alpha = false, ok = true, circleFail = false;
+    if (sh.applied && (sh.applied.crop || sh.applied.bg || sh.applied.norm)) {
+      const f = sh.applied;
+      const r = Proc.make(sh.frame, { out: cfg.out, minT: cfg.minT, crop: f.crop, removeBg: f.bg, normalize: f.norm, mode: (f.circle && isCard(C.cur)) ? 'circle' : 'loose' });
+      if (r) { canvas = r.canvas; alpha = f.bg; circleFail = f.circle && isCard(C.cur) && r.mode !== 'circle'; } else ok = false;
+    }
+    if (sh.rot) canvas = Proc.rotate(canvas, sh.rot);
+    await Store.putPhoto(C.cur.key, side, await Proc.encode(canvas, cfg.quality, alpha)); dropUrl(C.cur.key);
+    return { ok, circleFail };
   }
-
-  async function recrop(side) {
-    stopAuto();
-    const sh = C.shots[side]; if (!sh || !sh.frame) return;
-    const to = sh.mode === 'circle' ? 'loose' : 'circle';
-    const r = Proc.make(sh.frame, { out: cfg.out, minT: cfg.minT, mode: to });
-    if (!r) return toast('No se pudo recortar de nuevo.');
-    if (to === 'circle' && r.mode !== 'circle') return toast('No encuentro el círculo en esta foto.');
-    sh.canvas = r.canvas; sh.mode = r.mode;
-    await Store.putPhoto(C.cur.key, side, await Proc.encode(r.canvas, cfg.quality)); dropUrl(C.cur.key); await paintReview();
+  async function applyFilters() {
+    const sel = Object.assign({}, C.sel); let bad = 0, cf = 0;
+    for (const side of ['front', 'back']) { const sh = C.shots[side]; if (!sh) continue; sh.applied = sel; const r = await saveShot(side); if (!r.ok) { bad++; sh.applied = null; await saveShot(side); } if (r.circleFail) cf++; }
+    await paintReview();
+    if (bad) toast('No pude aplicar los filtros en ' + bad + ' foto(s): no encuentro la moneda.', 4000); else if (cf) toast('No encontré el círculo de la ventana: recorte como moneda suelta.', 4000);
   }
+  async function resetFilters() { for (const side of ['front', 'back']) { const sh = C.shots[side]; if (!sh) continue; sh.applied = null; await saveShot(side); } await paintReview(); }
+  async function rotateSide(side, deg) { const sh = C.shots[side]; if (!sh) return; sh.rot = (((sh.rot || 0) + deg) % 360 + 360) % 360; await saveShot(side); await paintReview(); }
 
   /* ---------- VISOR Y DETALLE ---------- */
   let ignorePop = 0;
@@ -344,7 +353,7 @@
 
   /* ---------- AJUSTES ---------- */
   function openSheet() {
-    $('s-auto').checked = cfg.auto; $('s-still').value = cfg.still; $('s-minT').value = cfg.minT; $('s-out').value = String(cfg.out); $('s-sound').checked = cfg.sound; $('s-carton').value = cfg.cartonMode; $('s-review').value = String(cfg.review);
+    $('s-auto').checked = cfg.auto; $('s-still').value = cfg.still; $('s-minT').value = cfg.minT; $('s-out').value = String(cfg.out); $('s-sound').checked = cfg.sound; ['crop', 'bg', 'circle', 'norm'].forEach(k => { $('s-fx-' + k).checked = !!cfg.always[k]; });
     $('s-still-v').textContent = (cfg.still / 1000).toFixed(1) + ' s sin moverse'; $('sheet').classList.remove('hidden'); fillDevices();
   }
   function bindSettings() {
@@ -352,8 +361,7 @@
     $('s-still').oninput = e => { cfg.still = +e.target.value; $('s-still-v').textContent = (cfg.still / 1000).toFixed(1) + ' s sin moverse'; saveCfg(); };
     $('s-minT').oninput = e => { cfg.minT = +e.target.value; saveCfg(); };
     $('s-out').onchange = e => { cfg.out = +e.target.value; saveCfg(); };
-    $('s-carton').onchange = e => { cfg.cartonMode = e.target.value; saveCfg(); };
-    $('s-review').onchange = e => { cfg.review = +e.target.value; saveCfg(); };
+    ['crop', 'bg', 'circle', 'norm'].forEach(k => { $('s-fx-' + k).onchange = e => { cfg.always[k] = e.target.checked; saveCfg(); }; });
     $('s-sound').onchange = e => { cfg.sound = e.target.checked; saveCfg(); };
     $('s-device').onchange = async e => { cfg.deviceId = e.target.value; saveCfg(); if (C.live) { try { await startStream(); } catch (x) { toast('No se pudo cambiar de cámara.'); } } };
     $('sheet-close').onclick = () => $('sheet').classList.add('hidden');
@@ -383,9 +391,9 @@
     $('cam-exit').onclick = () => closeSession();
     $('cam-shot').onclick = capture; $('stage').onclick = e => { if (!e.target.closest('#review')) focusNow(); };
     $('t-focus').onclick = focusNow; $('t-cam').onclick = cycleCam;
-    $('t-zoom').oninput = e => adv({ zoom: +e.target.value }).catch(() => {});
-    $('t-mf').onchange = e => { $('t-fd').disabled = !e.target.checked; (e.target.checked ? adv({ focusMode: 'manual', focusDistance: +$('t-fd').value }) : adv({ focusMode: 'continuous' })).catch(() => {}); };
-    $('t-fd').oninput = e => adv({ focusMode: 'manual', focusDistance: +e.target.value }).catch(() => {});
+    $('t-zoom').oninput = e => { cfg.zoom = +e.target.value; saveCfg(); adv({ zoom: cfg.zoom }).catch(() => {}); };
+    $('t-mf').onchange = e => { cfg.mfOn = e.target.checked; cfg.mfDist = +$('t-fd').value; saveCfg(); $('t-fd').disabled = !e.target.checked; (e.target.checked ? adv({ focusMode: 'manual', focusDistance: +$('t-fd').value }) : adv({ focusMode: 'continuous' })).catch(() => {}); };
+    $('t-fd').oninput = e => { cfg.mfDist = +e.target.value; saveCfg(); adv({ focusMode: 'manual', focusDistance: +e.target.value }).catch(() => {}); };
     $('cam-skip').onclick = () => { if (C.busy) return; S.qi++; if (S.qi >= S.queue.length) return closeSession(); C.armed = false; beginCurrent(); };
     $('cam-auto').onclick = () => { cfg.auto = !cfg.auto; saveCfg(); updateStep(); };
     $('rv-next').onclick = next;
@@ -395,13 +403,15 @@
     $('dt-del').onclick = async () => { if (!confirm('¿Borrar las fotos de este ejemplar?')) return; await Store.delPhotos(detailKey); dropUrl(detailKey); layerClose($('detail')); await refresh(); };
     $('vw-close').onclick = () => layerClose($('viewer'));
     $('vw-img').onclick = e => e.target.classList.toggle('z');
-    $('review').addEventListener('click', e => {
-      if (e.target.tagName === 'IMG') { stopAuto(); return openViewer(e.target.src); }
-      const b = e.target.closest('button'); if (!b) return stopAuto();
-      stopAuto();
-      if (b.dataset.crop) return recrop(b.dataset.crop);
-      if (b.dataset.rot) { const [s, d] = b.dataset.rot.split(':'); rotateSide(s, +d); }
-      if (b.dataset.redo) { C.redo = b.dataset.redo; C.step = b.dataset.redo; $('review').classList.add('hidden'); C.armed = false; updateStep(); setMsg('Repite la ' + (C.redo === 'front' ? 'foto del anverso' : 'foto del reverso')); }
+    $('review').addEventListener('click', async e => {
+      if (e.target.tagName === 'IMG') return openViewer(e.target.src);
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.rot) { const [sd, d] = b.dataset.rot.split(':'); return rotateSide(sd, +d); }
+      if (b.dataset.redo) { C.redo = b.dataset.redo; C.step = b.dataset.redo; $('review').classList.add('hidden'); C.armed = false; updateStep(); return setMsg('Repite la ' + (C.redo === 'front' ? 'foto del anverso' : 'foto del reverso')); }
+      const fxk = { 'fx-crop': 'crop', 'fx-bg': 'bg', 'fx-norm': 'norm', 'fx-circle': 'circle' }[b.id];
+      if (fxk) { C.sel[fxk] = !C.sel[fxk]; return paintChips(); }
+      if (b.id === 'fx-apply') return applyFilters();
+      if (b.id === 'fx-reset') return resetFilters();
     });
     document.addEventListener('keydown', e => { if (!$('cam').classList.contains('hidden') && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if ($('review').classList.contains('hidden')) capture(); else next(); } });
     window.addEventListener('popstate', () => {
