@@ -28,15 +28,8 @@
       </div>
       <button class="btn ghost" id="btn-load">Cargar copia…</button>
     </div>
-    <div class="muted small" style="margin-top:8px">En Plaza Mayor: Ajustes → Exportar. Aquí eliges ese archivo .json. Solo se leen tus ejemplares; las fotos del catálogo se ignoran.</div>
+    <div class="muted small hidden" id="load-help" style="margin-top:8px">En Plaza Mayor: Ajustes → Exportar. Aquí eliges ese archivo .json.</div>
   </section>
-
-  <details class="card" id="card-check">
-    <summary class="card-t" style="cursor:pointer">¿Falta alguna moneda? Revisar una ficha</summary>
-    <div class="muted small" style="margin:6px 0 8px">Escribe país y KM# (p. ej. «georgia km79»). Te dice si entra en la cola y por qué.</div>
-    <div class="row"><input id="chk-q" class="inp" placeholder="país km# o denominación" autocomplete="off"><button class="btn ghost" id="chk-go">Revisar</button></div>
-    <div id="chk-out" class="small" style="margin-top:8px"></div>
-  </details>
 
   <section class="card hidden" id="card-progress">
     <div class="row">
@@ -45,7 +38,7 @@
     </div>
     <div class="bar"><i id="p-bar"></i></div>
     <div class="row filters">
-      <select id="f-country" aria-label="País"></select>
+      <input id="f-q" class="inp" type="search" placeholder="Buscar país…" autocomplete="off" aria-label="Buscar país">
       <label class="chk"><input type="checkbox" id="f-pending" checked> Solo pendientes</label>
     </div>
     <button class="btn primary big-btn" id="btn-start">Empezar a fotografiar</button>
@@ -55,7 +48,7 @@
 
   <section class="card hidden" id="card-export">
     <div class="row">
-      <div><div class="card-t">Llevar las fotos a Plaza Mayor</div><div class="muted small" id="export-info"></div></div>
+      <div><div class="card-t">Exportar fotos</div><div class="muted small" id="export-info"></div></div>
       <button class="btn ghost" id="btn-export">Exportar ZIP</button>
     </div>
   </section>

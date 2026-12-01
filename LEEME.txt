@@ -36,7 +36,6 @@ NOVEDADES (0.1b)
 - Lista: toca un ejemplar que ya tiene fotos para verlas, repetirlas o borrarlas.
 - Encartonadas y coincards: por defecto se detecta la ventana circular y se recorta solo la moneda (Ajustes -> Encartonadas).
 - Ajustes: «Revisión tras guardar» (manual, 3, 5 u 8 s).
-- Inicio: «¿Falta alguna moneda? Revisar una ficha». Escribe p. ej. «georgia km79» y dice si entra en la cola y por qué (muestra lo que trae la copia).
 - 0.1d: la base de datos ya no se «actualiza» al abrir (evita bloqueos si hay otra pestaña/app de Estudio abierta); los errores al cargar la copia se muestran en pantalla.
 - 0.1e (enfoque): botones «Enfocar» y «Cámara ⟲» (cambia entre las cámaras traseras), zoom y foco manual si el móvil los permite. Tocar la pantalla ahora ENFOCA (para disparar a mano: botón naranja o Espacio/Intro).
   Si la imagen sale borrosa: el móvil tiene una distancia mínima de enfoque (10-30 cm). Aleja el móvil a 25-30 cm y sube el zoom; usa la cámara principal (no la gran angular ni la macro).
@@ -50,3 +49,5 @@ CAMBIOS 0.1h (versión actual)
   En ese menú puedes cambiar los filtros para esa moneda y pulsar «Aplicar filtros». «Original» los quita todos.
 - La foto original (sin tocar) queda siempre guardada aparte.
 - El nivel de zoom (y el foco manual si lo usas) se mantiene entre monedas, sesiones y al cambiar de cámara.
+- Inicio simplificado: nº de países, ejemplares, fecha de la última carga y botón «Cargar copia…». Un buscador de países filtra la lista (y «Empezar» fotografía los pendientes del país buscado).
+- Zoom: si la moneda toca el borde del encuadre (demasiado zoom) la app avisa en rojo «se sale del encuadre: baja el zoom o sube el móvil» y NO dispara, para que no salgan fotos cortadas.

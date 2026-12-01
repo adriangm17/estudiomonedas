@@ -9,7 +9,7 @@
   const cfg = Object.assign({}, DEF, (() => { try { return JSON.parse(localStorage.getItem('estudio_cfg') || '{}'); } catch (e) { return {}; } })());
   const saveCfg = () => { try { localStorage.setItem('estudio_cfg', JSON.stringify(cfg)); } catch (e) {} };
 
-  const S = { ej: [], flags: new Map(), urls: new Map(), country: '', pending: true, queue: [], qi: 0 };
+  const S = { ej: [], flags: new Map(), urls: new Map(), q: '', pending: true, queue: [], qi: 0 };
   const C = { stream: null, timer: null, live: false, busy: false, armed: true, hist: [], empty: 0, step: 'front', redo: null, shots: {}, cur: null, wake: null, reviewT: null, audio: null };
 
   const normQ = t => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[#.]/g, '');
@@ -24,13 +24,7 @@
     try { b = JSON.parse(await file.text()); } catch (e) { return toast('No se pudo leer el archivo.'); }
     if (!b || !Array.isArray(b.coins)) return toast('Ese archivo no parece una copia de Plaza Mayor.');
     const cMap = new Map((b.countries || []).map(c => [c.id, c])), pMap = new Map((b.periods || []).map(p => [p.id, p]));
-    const list = [], lite = [];
-    b.coins.forEach((c, ci) => {   // copia ligera (sin fotos) de TODAS las fichas, para poder revisar por qué una no entra
-      if (!c || typeof c !== 'object') return;
-      const co = cMap.get(c.countryId), pe = pMap.get(c.periodId), copy = Object.assign({}, c); delete copy.imgFront; delete copy.imgBack;
-      const country = (co && co.name) || c.country || '', period = (pe && pe.name) || c.period || '';
-      lite.push({ id: c.id || ('n' + ci), hay: normQ(country) + ' ' + normQ(period) + ' ' + normQ(c.denom) + ' ' + normQ(c.km).replace(/\s+/g, '') + ' ' + normQ(c.km), country, period, raw: JSON.stringify(copy) });
-    });
+    const list = [];
     b.coins.forEach((c, ci) => {
       if (!c || !c.denom) return;
       // monedas conseguidas de copias antiguas (sin lista de ejemplares): se crea uno con su año y estado
@@ -46,54 +40,32 @@
         });
       });
     });
-    // resumen: qué países hay en la copia y cuáles se quedan fuera por no tener ninguna moneda conseguida
-    const allC = new Set((b.countries || []).map(c => c.name)); b.coins.forEach(c => { if (c && !c.countryId && c.country) allC.add(c.country); });
-    const withC = new Set(list.map(e => e.country));
-    const noGrade = b.coins.filter(c => c && c.denom && Array.isArray(c.items) && c.items.length && !c.items.some(i => i && String(i.grade || '').trim())).length;
-    try { localStorage.setItem('estudio_meta', JSON.stringify({ fichas: b.coins.length, paises: allC.size, ejemplares: list.length, conPaises: withC.size, sin: [...allC].filter(n => !withC.has(n)).sort((x, y) => x.localeCompare(y, 'es')), noGrade })); } catch (e) {}
-    if (!list.length) { renderHome(); return toast('No hay ejemplares con estado en esa copia.'); }
+    if (!list.length) return toast('No hay ejemplares con estado en esa copia.');
     list.sort((a, b2) => a.sort - b2.sort);
     const before = new Set(S.ej.map(e => e.key)), fresh = list.filter(e => !before.has(e.key)).length;
     await Store.replaceEj(list);
-    try { await Store.replaceLite(lite); } catch (e) { console.warn('Diagnóstico no disponible', e); }
+    try { localStorage.setItem('estudio_meta', JSON.stringify({ date: Date.now() })); } catch (e) {}
     toast(`${list.length} ejemplares cargados` + (before.size ? ` (${fresh} nuevos)` : ''), 3500);
     await refresh();
-  }
-
-  /* ---------- REVISAR UNA FICHA ---------- */
-  async function checkCoin() {
-    const q = normQ($('chk-q').value).split(/\s+/).filter(Boolean), out = $('chk-out');
-    if (!q.length) { out.textContent = ''; return; }
-    const lite = await Store.allLite(); if (!lite.length) { out.textContent = 'Primero carga una copia.'; return; }
-    const hits = lite.filter(l => q.every(t => l.hay.includes(t))).slice(0, 6);
-    if (!hits.length) { out.textContent = 'Ninguna ficha de la copia coincide con eso (' + lite.length + ' fichas en total). Si debería estar, la copia está desactualizada.'; return; }
-    out.innerHTML = hits.map(h => {
-      const c = JSON.parse(h.raw), items = Array.isArray(c.items) ? c.items : null;
-      const graded = items ? items.filter(i => i && String(i.grade || '').trim()).length : 0;
-      const verdict = graded ? `✔ entra (${graded} ejemplar${graded > 1 ? 'es' : ''} con estado)` : (items ? '✘ NO entra: hay ' + items.length + ' ejemplares pero ninguno con estado' : (String(c.grade || '').trim() || c.acquired === true ? '✔ entra (copia antigua: conseguida sin lista de ejemplares)' : '✘ NO entra: no está marcada como conseguida'));
-      return `<div class="chk-hit"><b>${esc(h.country)} · ${esc(h.period)}</b><br>${esc(c.denom)} ${esc(c.km || '')}<br><b>${verdict}</b><pre>${esc(JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => /^(id|countryId|periodId|denom|km|range|acquired|year|grade|items|order|type)$/.test(k)))))}</pre></div>`;
-    }).join('') + (hits.length === 6 ? '<div class="muted small">Hay más coincidencias; afina la búsqueda.</div>' : '');
   }
 
   /* ---------- INICIO ---------- */
   async function refresh() {
     S.ej = await Store.allEj(); S.flags = await Store.photoFlags(); renderHome();
   }
-  function filtered() { return S.ej.filter(e => (!S.country || e.country === S.country) && (!S.pending || !hasBoth(e.key))); }
+  const matchQ = e => { const q = normQ(S.q).trim(); return !q || normQ(e.country).includes(q); };
+  function filtered() { return S.ej.filter(e => matchQ(e) && (!S.pending || !hasBoth(e.key))); }
 
   function renderHome() {
     const has = S.ej.length > 0;
-    $('card-progress').classList.toggle('hidden', !has); $('card-export').classList.toggle('hidden', !has);
     let meta = null; try { meta = JSON.parse(localStorage.getItem('estudio_meta') || 'null'); } catch (e) {}
-    let info = has ? `${S.ej.length} ejemplares cargados` + (meta ? ` en ${meta.conPaises} de ${meta.paises} países de la copia (${meta.fichas} fichas).` : '.') : 'Aún no has cargado nada.';
-    if (meta && meta.sin.length) info += `<br><small>Sin ninguna moneda conseguida (no aparecen): ${meta.sin.map(esc).join(', ')}.</small>`;
-    if (meta && meta.noGrade) info += `<br><small>${meta.noGrade} fichas tienen ejemplar pero sin estado de conservación (tampoco entran).</small>`;
-    $('load-info').innerHTML = info;
+    const nC = new Set(S.ej.map(e => e.country)).size, when = meta && meta.date ? new Date(meta.date).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+    $('load-info').innerHTML = has ? `<b>${nC} ${nC === 1 ? 'país' : 'países'}</b> · ${S.ej.length} ejemplares<br><span class="small">Última carga: ${when}</span>` : 'Aún no has cargado nada.';
+    $('load-help').classList.toggle('hidden', has);
+    $('card-progress').classList.toggle('hidden', !has); $('card-export').classList.toggle('hidden', !has);
     if (!has) { $('list').innerHTML = ''; return; }
     const done = S.ej.filter(e => hasBoth(e.key)).length;
     $('p-done').textContent = done; $('p-total').textContent = S.ej.length; $('p-bar').style.width = (100 * done / S.ej.length) + '%';
-    const sel = $('f-country'), countries = [...new Set(S.ej.map(e => e.country))];
-    sel.innerHTML = '<option value="">Todos los países</option>' + countries.map(c => `<option ${c === S.country ? 'selected' : ''}>${esc(c)}</option>`).join('');
     $('f-pending').checked = S.pending;
     const withPhotos = [...S.flags.values()].filter(f => f.front || f.back).length;
     $('export-info').textContent = withPhotos ? `${withPhotos} ejemplares con fotos listos para exportar.` : 'Todavía no hay fotos.';
@@ -109,7 +81,7 @@
         <div><div class="t">${esc(e.denom)} ${e.km ? '· ' + esc(e.km) : ''}</div><div class="s">${esc(e.year || 'S/F')} · ${esc(e.grade)}</div></div>
         <div class="dots"><i class="${f.front ? 'on' : ''}"></i><i class="${f.back ? 'on' : ''}"></i></div></div>`;
     });
-    $('list').innerHTML = html || '<div class="muted" style="text-align:center;margin:26px 0">No hay ejemplares con este filtro.</div>';
+    $('list').innerHTML = html || '<div class="muted" style="text-align:center;margin:26px 0">' + (S.q.trim() ? 'Ningún país coincide con «' + esc(S.q.trim()) + '».' : 'No hay ejemplares con este filtro.') + '</div>';
     document.querySelectorAll('[data-th]').forEach(async el => {
       const key = el.dataset.th; if (!(S.flags.get(key) || {}).front) return;
       let u = S.urls.get(key);
@@ -259,6 +231,12 @@
       ring.className = 'ring on ' + (stable ? 'ok' : 'hold');
       if (stable && cfg.auto) return capture();
       setMsg(cfg.auto ? 'Mantén quieta la moneda…' : 'Pulsa el disparador');
+    } else if (a.area > 0 && a.fraction > 0.03 && a.touches) {
+      // la moneda toca el borde: con tanto zoom no cabe y la foto saldría cortada (no se dispara)
+      const bw = a.bbox.x1 - a.bbox.x0 + 1, bh = a.bbox.y1 - a.bbox.y0 + 1;
+      ring.style.left = (100 * (a.bbox.x0 + a.bbox.x1 + 1) / 2 / w) + '%'; ring.style.top = (100 * (a.bbox.y0 + a.bbox.y1 + 1) / 2 / h) + '%'; ring.style.width = (100 * Math.max(bw, bh) / w) + '%';
+      ring.className = 'ring on stale'; C.hist = []; C.empty = 0;
+      setMsg('⚠ La moneda se sale del encuadre: baja el zoom o sube el móvil');
     } else {
       ring.className = 'ring'; C.hist = []; C.empty++;
       if (!C.armed && C.empty >= 2) C.armed = true;
@@ -272,6 +250,7 @@
     const v = $('video'), f = document.createElement('canvas'); f.width = v.videoWidth; f.height = v.videoHeight; f.getContext('2d').drawImage(v, 0, 0);
     const sm = Proc.toSmall(f, 160), a = Segment.analyze(sm.x.getImageData(0, 0, sm.w, sm.h).data, sm.w, sm.h, { minThreshold: cfg.minT });
     if (!a.area || a.fraction < 0.01) { C.busy = false; return toast('No veo la moneda: fondo liso y moneda entera en cuadro.'); }
+    if (a.touches && a.fraction > 0.03) { C.busy = false; return toast('La moneda se sale del encuadre: baja el zoom o sube el móvil.', 3500); }
     const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); beep();
     const side = C.redo || C.step;
     const al = cfg.always, any = al.crop || al.bg || al.norm;
@@ -349,7 +328,7 @@
     }
     $('detail').classList.remove('hidden'); layerOpen();
   }
-  const startFrom = key => openSession([key, ...S.ej.filter(x => (!S.country || x.country === S.country) && !hasBoth(x.key) && x.key !== key).map(x => x.key)]);
+  const startFrom = key => openSession([key, ...S.ej.filter(x => matchQ(x) && !hasBoth(x.key) && x.key !== key).map(x => x.key)]);
 
   /* ---------- AJUSTES ---------- */
   function openSheet() {
@@ -371,14 +350,13 @@
   /* ---------- ARRANQUE ---------- */
   function bind() {
     $('btn-load').onclick = () => $('file-json').click();
-    $('chk-go').onclick = checkCoin; $('chk-q').onkeydown = e => { if (e.key === 'Enter') checkCoin(); };
+    $('f-q').oninput = e => { S.q = e.target.value; renderHome(); };
     $('file-json').onchange = async e => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       toast('Leyendo la copia…', 60000);
       try { await importBackup(f); } catch (err) { console.error(err); toast('Error al cargar: ' + ((err && err.message) || err), 8000); }
       try { await refresh(); } catch (err) { console.error(err); }
     };
-    $('f-country').onchange = e => { S.country = e.target.value; renderHome(); };
     $('f-pending').onchange = e => { S.pending = e.target.checked; renderHome(); };
     $('btn-start').onclick = () => { const q = filtered().filter(e => !hasBoth(e.key)).map(e => e.key); if (q.length) openSession(q); };
     $('list').onclick = e => {

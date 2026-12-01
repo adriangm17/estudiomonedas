@@ -144,7 +144,7 @@
     let x0 = w, y0 = h, x1 = -1, y1 = -1, area = 0, sx = 0, sy = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) { area++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const fraction = area / (w * h);
-    const touches = x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2;
+    const mg = 4, touches = x0 <= mg || y0 <= mg || x1 >= w - 1 - mg || y1 >= h - 1 - mg;   // margen de 4 px: las erosiones comen 3 px de un objeto cortado por el borde
     return { ok: area > 0 && fraction >= 0.015 && fraction <= 0.85 && !touches, mask: m, area, fraction, touches,
              bbox: { x0, y0, x1, y1 }, cx: area ? sx / area : 0, cy: area ? sy / area : 0, threshold: t, bg };
   }

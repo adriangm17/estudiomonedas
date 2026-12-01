@@ -77,8 +77,6 @@ select{background:var(--plum-d);color:var(--sand);border:1px solid rgba(232,213,
 
 .inp{flex:1;min-width:0;background:var(--plum-d);color:var(--sand);border:1px solid rgba(232,213,172,.2);border-radius:12px;padding:10px;font:inherit}
 summary.card-t::marker{color:var(--orange)}
-.chk-hit{background:var(--plum-d);border-radius:12px;padding:9px 10px;margin-bottom:7px;line-height:1.4}
-.chk-hit pre{white-space:pre-wrap;word-break:break-all;font-size:10.5px;color:var(--muted);margin:6px 0 0}
 
 .cam-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-bottom:6px}
 .btn.sm{padding:8px 12px;font-size:12.5px}
