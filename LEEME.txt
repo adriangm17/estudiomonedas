@@ -37,3 +37,4 @@ NOVEDADES (0.1b)
 - Encartonadas y coincards: por defecto se detecta la ventana circular y se recorta solo la moneda (Ajustes -> Encartonadas).
 - Ajustes: «Revisión tras guardar» (manual, 3, 5 u 8 s).
 - Inicio: «¿Falta alguna moneda? Revisar una ficha». Escribe p. ej. «georgia km79» y dice si entra en la cola y por qué (muestra lo que trae la copia).
+- 0.1d: la base de datos ya no se «actualiza» al abrir (evita bloqueos si hay otra pestaña/app de Estudio abierta); los errores al cargar la copia se muestran en pantalla.

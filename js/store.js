@@ -10,14 +10,25 @@ const Store = (() => {
   function open() {
     if (db) return Promise.resolve(db);
     return new Promise((resolve, reject) => {
-      const r = indexedDB.open('EstudioPlazaMayor', 2);
-      r.onupgradeneeded = e => {
+      const r = indexedDB.open('EstudioPlazaMayor');          // sin versión: abre la que haya (v1 o v2 de versiones anteriores)
+      r.onupgradeneeded = e => {                               // solo ocurre si la BD no existía
         const d = e.target.result;
         if (!d.objectStoreNames.contains('ej')) d.createObjectStore('ej', { keyPath: 'key' });
         if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos');
-        if (!d.objectStoreNames.contains('lite')) d.createObjectStore('lite', { keyPath: 'id' });
       };
-      r.onsuccess = e => { db = e.target.result; resolve(db); };
+      r.onsuccess = e => { db = e.target.result; db.onversionchange = () => { db.close(); db = null; }; resolve(db); };
+      r.onerror = e => reject(e.target.error);
+      r.onblocked = () => reject(new Error('Hay otra pestaña o ventana de Estudio abierta: ciérrala y vuelve a abrir.'));
+    });
+  }
+  /* Copia ligera de todas las fichas (sin fotos) en una BD aparte, para el diagnóstico «Revisar una ficha» */
+  let ldb = null;
+  function openLite() {
+    if (ldb) return Promise.resolve(ldb);
+    return new Promise((resolve, reject) => {
+      const r = indexedDB.open('EstudioLite', 1);
+      r.onupgradeneeded = e => { e.target.result.createObjectStore('lite', { keyPath: 'id' }); };
+      r.onsuccess = e => { ldb = e.target.result; ldb.onversionchange = () => { ldb.close(); ldb = null; }; resolve(ldb); };
       r.onerror = e => reject(e.target.error);
     });
   }
@@ -26,8 +37,8 @@ const Store = (() => {
     await open(); const tx = db.transaction('ej', 'readwrite'), s = tx.objectStore('ej');
     s.clear(); list.forEach(e => s.put(e)); return done(tx);
   }
-  async function replaceLite(list) { await open(); const tx = db.transaction('lite', 'readwrite'), st = tx.objectStore('lite'); st.clear(); list.forEach(e => st.put(e)); return done(tx); }
-  async function allLite() { await open(); return req(db.transaction('lite').objectStore('lite').getAll()); }
+  async function replaceLite(list) { const d = await openLite(), tx = d.transaction('lite', 'readwrite'), st = tx.objectStore('lite'); st.clear(); list.forEach(e => st.put(e)); return done(tx); }
+  async function allLite() { const d = await openLite(); return req(d.transaction('lite').objectStore('lite').getAll()); }
   async function putPhoto(key, side, blob) { await open(); const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(blob, key + '|' + side); return done(tx); }
   async function getPhoto(key, side) { await open(); return (await req(db.transaction('photos').objectStore('photos').get(key + '|' + side))) || null; }
   async function delPhotos(key) { await open(); const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').delete(key + '|front'); tx.objectStore('photos').delete(key + '|back'); return done(tx); }

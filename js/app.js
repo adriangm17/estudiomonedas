@@ -54,7 +54,8 @@
     if (!list.length) { renderHome(); return toast('No hay ejemplares con estado en esa copia.'); }
     list.sort((a, b2) => a.sort - b2.sort);
     const before = new Set(S.ej.map(e => e.key)), fresh = list.filter(e => !before.has(e.key)).length;
-    await Store.replaceEj(list); await Store.replaceLite(lite);
+    await Store.replaceEj(list);
+    try { await Store.replaceLite(lite); } catch (e) { console.warn('Diagnóstico no disponible', e); }
     toast(`${list.length} ejemplares cargados` + (before.size ? ` (${fresh} nuevos)` : ''), 3500);
     await refresh();
   }
@@ -333,7 +334,12 @@
   function bind() {
     $('btn-load').onclick = () => $('file-json').click();
     $('chk-go').onclick = checkCoin; $('chk-q').onkeydown = e => { if (e.key === 'Enter') checkCoin(); };
-    $('file-json').onchange = async e => { const f = e.target.files[0]; if (f) await importBackup(f); e.target.value = ''; };
+    $('file-json').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      toast('Leyendo la copia…', 60000);
+      try { await importBackup(f); } catch (err) { console.error(err); toast('Error al cargar: ' + ((err && err.message) || err), 8000); }
+      try { await refresh(); } catch (err) { console.error(err); }
+    };
     $('f-country').onchange = e => { S.country = e.target.value; renderHome(); };
     $('f-pending').onchange = e => { S.pending = e.target.checked; renderHome(); };
     $('btn-start').onclick = () => { const q = filtered().filter(e => !hasBoth(e.key)).map(e => e.key); if (q.length) openSession(q); };
@@ -373,8 +379,10 @@
     bindSettings();
   }
 
+  window.addEventListener('error', ev => toast('Error: ' + (ev.message || 'desconocido'), 8000));
+  window.addEventListener('unhandledrejection', ev => toast('Error: ' + ((ev.reason && ev.reason.message) || ev.reason), 8000));
   window.addEventListener('DOMContentLoaded', async () => {
-    bind(); await refresh();
+    bind(); try { await refresh(); } catch (err) { toast('No se pudo abrir el almacén: ' + err.message, 9000); }
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 })();
