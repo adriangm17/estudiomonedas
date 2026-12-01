@@ -151,8 +151,9 @@
   const modeFor = e => ((e.format === 'carton' || e.format === 'coincard') && cfg.cartonMode === 'circle') ? 'circle' : 'loose';
   const setMsg = t => { $('cam-msg').textContent = t; };
 
+  function stopTracks() { if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; }
   async function startStream() {
-    stopStream();
+    stopTracks();
     const base = { width: { ideal: 1920 }, height: { ideal: 1080 } };
     const video = cfg.deviceId ? Object.assign({ deviceId: { exact: cfg.deviceId } }, base) : Object.assign({ facingMode: { ideal: 'environment' } }, base);
     C.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video });
@@ -160,13 +161,42 @@
     await new Promise(r => { if (v.videoWidth) r(); else v.onloadedmetadata = () => r(); });
     $('stage').style.aspectRatio = v.videoWidth + '/' + v.videoHeight;
     try { if (navigator.wakeLock) C.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-    fillDevices();
+    fillDevices(); setupTools();
   }
   function stopStream() {
     clearInterval(C.timer); C.live = false;
     if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null;
     try { if (C.wake) C.wake.release(); } catch (e) {} C.wake = null;
   }
+  /* ---- Enfoque, zoom y cámara ---- */
+  function setupTools() {
+    const tr = C.stream && C.stream.getVideoTracks()[0]; C.track = tr || null;
+    const caps = (tr && tr.getCapabilities) ? tr.getCapabilities() : {}, modes = caps.focusMode || []; C.caps = caps;
+    if (tr && modes.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    const zw = $('t-zoom-w'), z = $('t-zoom');
+    if (caps.zoom) { zw.classList.remove('hidden'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1; z.value = (tr.getSettings && tr.getSettings().zoom) || caps.zoom.min; } else zw.classList.add('hidden');
+    const mw = $('t-mf-w'), fd = $('t-fd');
+    if (caps.focusDistance && modes.includes('manual')) { mw.classList.remove('hidden'); fd.min = caps.focusDistance.min; fd.max = caps.focusDistance.max; fd.step = caps.focusDistance.step || 0.01; fd.value = (tr.getSettings && tr.getSettings().focusDistance) || caps.focusDistance.min; fd.disabled = true; $('t-mf').checked = false; } else mw.classList.add('hidden');
+  }
+  const adv = o => (C.track ? C.track.applyConstraints({ advanced: [o] }) : Promise.reject());
+  async function focusNow() {
+    if (!C.track) return;
+    const modes = (C.caps && C.caps.focusMode) || [];
+    try {
+      if (modes.includes('single-shot')) { await adv({ focusMode: 'single-shot' }); setMsg('Enfocando…'); setTimeout(() => { if (modes.includes('continuous')) adv({ focusMode: 'continuous' }).catch(() => {}); }, 1500); }
+      else if (modes.includes('continuous') && modes.includes('manual')) { await adv({ focusMode: 'manual' }); setTimeout(() => adv({ focusMode: 'continuous' }).catch(() => {}), 250); setMsg('Enfocando…'); }
+      else if (modes.includes('continuous')) { await adv({ focusMode: 'continuous' }); setMsg('Enfoque automático activo: aleja un poco el móvil (25-30 cm)'); }
+      else toast('Este móvil no deja controlar el enfoque desde la web: aleja el móvil (25-30 cm) y usa el zoom.', 4500);
+    } catch (e) { toast('No se pudo cambiar el enfoque.'); }
+  }
+  async function cycleCam() {
+    let devs = []; try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
+    if (devs.length < 2) return toast('Solo hay una cámara disponible.');
+    const cur = C.track && C.track.getSettings && C.track.getSettings().deviceId, i = devs.findIndex(d => d.deviceId === cur), nx = devs[(i + 1) % devs.length];
+    cfg.deviceId = nx.deviceId; saveCfg();
+    try { await startStream(); toast('Cámara: ' + (nx.label || ('n.º ' + ((i + 1) % devs.length + 1))), 3000); } catch (e) { toast('No se pudo cambiar de cámara.'); }
+  }
+
   async function fillDevices() {
     try {
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
@@ -351,7 +381,11 @@
     $('btn-export').onclick = exportZip;
     $('btn-settings').onclick = openSheet;
     $('cam-exit').onclick = () => closeSession();
-    $('cam-shot').onclick = capture; $('stage').onclick = e => { if (!e.target.closest('#review')) capture(); };
+    $('cam-shot').onclick = capture; $('stage').onclick = e => { if (!e.target.closest('#review')) focusNow(); };
+    $('t-focus').onclick = focusNow; $('t-cam').onclick = cycleCam;
+    $('t-zoom').oninput = e => adv({ zoom: +e.target.value }).catch(() => {});
+    $('t-mf').onchange = e => { $('t-fd').disabled = !e.target.checked; (e.target.checked ? adv({ focusMode: 'manual', focusDistance: +$('t-fd').value }) : adv({ focusMode: 'continuous' })).catch(() => {}); };
+    $('t-fd').oninput = e => adv({ focusMode: 'manual', focusDistance: +e.target.value }).catch(() => {});
     $('cam-skip').onclick = () => { if (C.busy) return; S.qi++; if (S.qi >= S.queue.length) return closeSession(); C.armed = false; beginCurrent(); };
     $('cam-auto').onclick = () => { cfg.auto = !cfg.auto; saveCfg(); updateStep(); };
     $('rv-next').onclick = next;

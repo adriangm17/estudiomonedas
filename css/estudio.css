@@ -79,3 +79,7 @@ select{background:var(--plum-d);color:var(--sand);border:1px solid rgba(232,213,
 summary.card-t::marker{color:var(--orange)}
 .chk-hit{background:var(--plum-d);border-radius:12px;padding:9px 10px;margin-bottom:7px;line-height:1.4}
 .chk-hit pre{white-space:pre-wrap;word-break:break-all;font-size:10.5px;color:var(--muted);margin:6px 0 0}
+
+.cam-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-bottom:6px}
+.btn.sm{padding:8px 12px;font-size:12.5px}
+.tl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sand)}.tl input[type=range]{width:110px}

@@ -38,3 +38,5 @@ NOVEDADES (0.1b)
 - Ajustes: «Revisión tras guardar» (manual, 3, 5 u 8 s).
 - Inicio: «¿Falta alguna moneda? Revisar una ficha». Escribe p. ej. «georgia km79» y dice si entra en la cola y por qué (muestra lo que trae la copia).
 - 0.1d: la base de datos ya no se «actualiza» al abrir (evita bloqueos si hay otra pestaña/app de Estudio abierta); los errores al cargar la copia se muestran en pantalla.
+- 0.1e (enfoque): botones «Enfocar» y «Cámara ⟲» (cambia entre las cámaras traseras), zoom y foco manual si el móvil los permite. Tocar la pantalla ahora ENFOCA (para disparar a mano: botón naranja o Espacio/Intro).
+  Si la imagen sale borrosa: el móvil tiene una distancia mínima de enfoque (10-30 cm). Aleja el móvil a 25-30 cm y sube el zoom; usa la cámara principal (no la gran angular ni la macro).
